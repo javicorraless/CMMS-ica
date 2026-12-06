@@ -588,7 +588,7 @@ config/
 
 - [x] **Fase 0 – Excel:** crear `data/inventario.xlsx` según la sección 10.1.
   *Listo cuando:* tiene las tres hojas, al menos 8 equipos, entre ellos un colonoscopio, y un repuesto compatible con él.
-- [ ] **Fase 1 – Base:** lectura del Excel, datos de demostración, inicio de sesión y control de rol.
+- [x] **Fase 1 – Base:** lectura del Excel, datos de demostración, inicio de sesión y control de rol.
   *Listo cuando:* cada usuario llega a su vista y se ven los equipos del Excel.
 - [ ] **Fase 2 – Apertura de OT:** vista del servicio, "Mis solicitudes", historial con fecha y hora, y notificaciones.
   *Listo cuando:* cada equipo muestra las fallas de su familia, se abre una OT en 3 clics, con hora de apertura, el equipo queda como "No usar" y no se puede duplicar.

@@ -1,0 +1,45 @@
+body {
+  background: #f3f7f7;
+  color: #17312f;
+}
+
+.barra {
+  background: #153e39;
+  color: white;
+}
+
+.btn-primary {
+  --bs-btn-bg: #146356;
+  --bs-btn-border-color: #146356;
+  --bs-btn-hover-bg: #104d44;
+  --bs-btn-hover-border-color: #104d44;
+  --bs-btn-active-bg: #104d44;
+  --bs-btn-active-border-color: #104d44;
+}
+
+.btn, .form-control { min-height: 44px; }
+.card { border-color: #d2dfde; }
+
+.buscador { max-width: 30rem; }
+
+.equipos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 1rem;
+}
+
+.uso {
+  border-radius: .4rem;
+  padding: .5rem .75rem;
+  font-weight: 600;
+}
+
+.disponible { background: #e1f2e9; color: #164e35; }
+.restringido { background: #fff0d6; color: #704a13; }
+
+.ficha {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .25rem .75rem;
+  overflow-wrap: anywhere;
+}
