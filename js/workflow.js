@@ -3,6 +3,12 @@ const workflow = (() => {
   const etapasCarga = ['Asignada', 'En proceso', 'En espera'];
   const motivosAusencia = ['Turno libre', 'Licencia', 'Vacaciones', 'Capacitación', 'Otro'];
 
+  function listarPlazos() {
+    return Object.entries(plazos).map(([prioridad, [horasInicio, horasCierre]]) => ({
+      prioridad, horasInicio, horasCierre
+    }));
+  }
+
   function calcularPlazos(prioridad, fechaApertura) {
     const [horasInicio, horasCierre] = plazos[prioridad];
     const vencimiento = horas => new Date(Date.parse(fechaApertura) + horas * 3600000).toISOString();
@@ -162,7 +168,7 @@ const workflow = (() => {
   }
 
   return {
-    abrir, estaActiva, estaAtrasada, enEvaluacion, actualizarOT, validarDisponibilidad,
+    abrir, estaActiva, estaAtrasada, enEvaluacion, actualizarOT, validarDisponibilidad, listarPlazos,
     etapasCarga, motivosAusencia, inicioEtapa, tiemposPorEstado, notificaciones
   };
 })();

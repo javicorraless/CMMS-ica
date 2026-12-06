@@ -85,3 +85,10 @@ summary.btn { min-height: 44px; }
 }
 
 [data-rol="jefe"] [hidden] { display: none !important; }
+
+.panel-jefatura {
+  width: min(100%, 28rem);
+  z-index: 10;
+}
+
+.panel-jefatura [data-notificaciones] { max-height: 40vh; }

@@ -14,7 +14,8 @@ async function prepararJefatura() {
   const guardar = document.querySelector('#guardar-accion');
   const cancelar = document.querySelector('#cancelar-accion');
   const notificaciones = prepararNotificaciones(actualizar, ot => () => abrirDetalle(ot));
-  const prioridades = ['Alta', 'Media', 'Baja'];
+  const plazosPrioridad = workflow.listarPlazos();
+  const prioridades = plazosPrioridad.map(({ prioridad }) => prioridad);
   const etapas = [
     ['Abierta', 'Asignación'], ['Asignada', 'Inicio'], ['En proceso', 'Trabajo'],
     ['En espera', 'Espera'], ['Por aprobar', 'Aprobación'], ['Por recepcionar', 'Recepción']
@@ -441,6 +442,14 @@ async function prepararJefatura() {
     }
   });
   await actualizar();
+  document.querySelector('#filas-plazos').replaceChildren(...plazosPrioridad.map(({ prioridad, horasInicio, horasCierre }) => {
+    const fila = elemento('tr');
+    const nombre = elemento('th', prioridad);
+    nombre.scope = 'row';
+    fila.append(nombre, elemento('td', `${horasInicio} h`), elemento('td', `${horasCierre} h`));
+    return fila;
+  }));
+  document.querySelector('#plazos-jefatura').hidden = false;
   resultado.textContent = '';
   nav.hidden = false;
   store.alCambiarDatos(() => actualizar().catch(mostrarError));
