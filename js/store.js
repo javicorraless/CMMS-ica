@@ -227,6 +227,53 @@ const store = (() => {
     });
   }
 
+  function listarTecnicos(demo) {
+    return usuariosDemo.filter(usuario => usuario.rol === 'tecnico').map(usuario => ({
+      ...perfil(usuario), ...demo.disponibilidadTecnicos?.[usuario.id]
+    }));
+  }
+
+  async function obtenerPanelJefatura() {
+    const usuario = await obtenerSesion();
+    if (usuario?.rol !== 'jefe') throw new Error('Esta vista corresponde a jefatura.');
+    const inventario = await obtenerInventario();
+    const demo = await obtenerDemo();
+    return { ...inventario, demo, tecnicos: listarTecnicos(demo), usuarios: await listarUsuarios() };
+  }
+
+  async function actualizarOT(id, historialVisto, accion, datos) {
+    const { equipos } = await obtenerInventario();
+    return escribirEnSerie(async () => {
+      const usuario = await obtenerSesion();
+      if (usuario?.rol !== 'jefe') throw new Error('Solo la jefatura puede modificar una OT.');
+      const demo = leerDemo(equipos);
+      const indice = demo.ordenes.findIndex(orden => orden.id === id);
+      const ot = demo.ordenes[indice];
+      if (!ot || !equipos.some(equipo => equipo.idActivo === ot.idActivo)) throw new Error('No se encontró la OT.');
+      const ultimoPaso = ot.historial.at(-1);
+      if (historialVisto.longitud !== ot.historial.length || historialVisto.fecha !== ultimoPaso?.fecha) {
+        throw new Error('La OT cambió en otra pestaña. Cierra el formulario y revisa el detalle antes de guardar.');
+      }
+      const actualizada = workflow.actualizarOT({ ot, usuario, accion, datos, tecnicos: listarTecnicos(demo) });
+      demo.ordenes[indice] = actualizada;
+      guardarDemo(demo);
+      return actualizada;
+    });
+  }
+
+  async function actualizarDisponibilidad(id, { disponibilidad, motivoAusencia }) {
+    const { equipos } = await obtenerInventario();
+    await escribirEnSerie(async () => {
+      const usuario = await obtenerSesion();
+      const demo = leerDemo(equipos);
+      const tecnico = listarTecnicos(demo).find(item => item.id === id);
+      const cambio = workflow.validarDisponibilidad(usuario, tecnico, disponibilidad, motivoAusencia);
+      demo.disponibilidadTecnicos ??= {};
+      demo.disponibilidadTecnicos[tecnico.id] = cambio;
+      guardarDemo(demo);
+    });
+  }
+
   async function listarNotificaciones(demo) {
     const usuario = await obtenerSesion();
     if (!usuario) return [];
@@ -269,6 +316,6 @@ const store = (() => {
   return {
     obtenerInventario, listarUsuarios, iniciarSesion, obtenerSesion, cerrarSesion,
     obtenerDemo, obtenerAdjunto, restablecerDemo, abrirOT, listarNotificaciones,
-    marcarNotificacionesLeidas, alCambiarDatos
+    marcarNotificacionesLeidas, alCambiarDatos, obtenerPanelJefatura, actualizarOT, actualizarDisponibilidad
   };
 })();

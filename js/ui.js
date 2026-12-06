@@ -14,6 +14,10 @@ function disponibilidad(equipo, ot) {
   switch (ot?.estado) {
     case 'Abierta':
     case 'Asignada':
+      if (ot.condicionUso === 'Operativo con falla' && ot.indicacionesUso) {
+        return `Usar con precaución: ${ot.indicacionesUso}`;
+      }
+      if (ot.condicionUso === 'Fuera de servicio') return 'No usar: equipo fuera de servicio';
       return 'No usar: pendiente de evaluación';
     case 'En proceso':
     case 'En espera':
@@ -48,13 +52,13 @@ function tarjeta(equipo, ordenes, rol, reportar) {
   const tarjeta = elemento('article', undefined, 'card h-100');
   const cuerpo = elemento('div', undefined, 'card-body');
   const activa = ordenes.find(orden => orden.estado !== 'Cerrada' && orden.estado !== 'Anulada');
-  const ot = activa ?? ordenes.at(0);
+  const ot = activa ?? ordenes.find(orden => orden.estado === 'Cerrada');
   const aviso = disponibilidad(equipo, ot);
   cuerpo.append(
     elemento('h2', equipo.nombre, 'h5'),
     elemento('p', `${equipo.marca} · ${equipo.modelo}`, 'mb-1'),
     elemento('p', `Serie ${equipo.serie}`, 'text-body-secondary mb-3'),
-    elemento('p', aviso, aviso.startsWith('Disponible') ? 'uso disponible' : 'uso restringido')
+    elemento('p', aviso, aviso.startsWith('Disponible') ? 'uso disponible' : 'uso restringido text-break')
   );
   const estados = rol === 'tecnico'
     ? ordenes.filter(orden => orden.esPropia)
@@ -80,13 +84,6 @@ function tarjeta(equipo, ordenes, rol, reportar) {
       ['Años de servicio', antiguedad.toLocaleString('es-CL', { maximumFractionDigits: 1, minimumFractionDigits: 1 })],
       ['Vida útil', equipo.vidaUtil == null ? null : `${equipo.vidaUtil} años`]
     ];
-    if (rol === 'jefe') {
-      campos.push(
-        ['Compra', fechaVisible(equipo.fechaCompra)], ['Orden de compra', equipo.ordenCompra],
-        ['Proveedor de compra', equipo.proveedor],
-        ['Costo de adquisición', equipo.costoAdquisicion == null ? null : moneda.format(equipo.costoAdquisicion)]
-      );
-    }
     const detalles = elemento('details', undefined, 'mt-3');
     detalles.append(elemento('summary', 'Datos del equipo'));
     const ficha = elemento('dl', undefined, 'ficha mt-3 mb-0');
@@ -180,7 +177,9 @@ async function prepararVista() {
   store.alCambiarDatos(() => actualizar().catch(mostrarError));
 }
 
-prepararVista().catch(error => {
-  estadoLista.textContent = '';
-  mostrarError(error);
-});
+if (document.body.dataset.rol !== 'jefe') {
+  prepararVista().catch(error => {
+    estadoLista.textContent = '';
+    mostrarError(error);
+  });
+}

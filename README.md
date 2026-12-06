@@ -170,7 +170,7 @@ Listas aprobadas para las familias del inventario:
 - Cambiar la prioridad de una OT con justificación obligatoria; por ejemplo, un equipo de criticidad Baja que es el único de su tipo. El detalle muestra cuántas unidades con el mismo nombre hay en el servicio. La criticidad del inventario no cambia.
 - Poner en espera, reanudar o anular una OT.
 - **Aprobar, firmar y liberar** el equipo, o **devolver** la OT al técnico con un comentario (sección 8.2).
-- **Equipos:** inventario completo y ficha de cada activo (sección 5.6).
+- La jefatura solo ve los equipos con una OT activa (cualquier estado excepto *Cerrada* y *Anulada*). No hay un listado del inventario completo. La ficha del activo (sección 5.6) se abre desde la OT. Las OT cerradas y anuladas se consultan en la pestaña **"Historial"**.
 - **Contratos:** módulo de la sección 5.7.
 - **Repuestos:** catálogo, existencias, movimientos y registro de entradas.
 - Enviar notificaciones manuales al Centro de Endoscopía, asociadas a una OT.
@@ -592,8 +592,8 @@ config/
   *Listo cuando:* cada usuario llega a su vista y se ven los equipos del Excel.
 - [x] **Fase 2 – Apertura de OT:** vista del servicio, "Mis solicitudes", historial con fecha y hora, y notificaciones.
   *Listo cuando:* cada equipo muestra las fallas de su familia, se abre una OT en 3 clics, con hora de apertura, el equipo queda como "No usar" y no se puede duplicar.
-- [ ] **Fase 3 – Asignación:** tabla de OT, ficha del activo, prioridad, disponibilidad y carga de técnicos, y responsable.
-  *Listo cuando:* la jefatura ve la carga de cada técnico, asigna una OT, la carga se actualiza y queda en el historial.
+- [x] **Fase 3 – Asignación:** tabla de OT, ficha del activo, prioridad, disponibilidad y carga de técnicos, y responsable.
+  *Listo cuando:* en la pantalla principal de la jefatura solo aparecen equipos con OT activa. La jefatura ve la carga de cada técnico, asigna una OT, la carga se actualiza y la asignación queda en el historial.
 - [ ] **Fase 4 – Informe técnico:** esperas con motivo, informe completo, adjuntos y envío a aprobación.
   *Listo cuando:* no se puede enviar sin los campos obligatorios ni con calibración vencida.
 - [ ] **Fase 5 – Validación y liberación:** lista de verificación, devolución, firma de la jefatura y liberación.

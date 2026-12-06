@@ -1,0 +1,453 @@
+async function prepararJefatura() {
+  if (!await exigirRol('jefe')) return;
+  const nav = document.querySelector('#vistas-jefatura');
+  const filtros = document.querySelector('#filtros-ot');
+  const panelOrdenes = document.querySelector('#ordenes-jefatura');
+  const panelTecnicos = document.querySelector('#tecnicos-jefatura');
+  const detalle = document.querySelector('#detalle-ot');
+  const filas = document.querySelector('#filas-ot');
+  const resultado = document.querySelector('#resultado-jefatura');
+  const dialogo = document.querySelector('#accion-jefatura');
+  const formulario = document.querySelector('#form-accion');
+  const campos = document.querySelector('#campos-accion');
+  const errorAccion = document.querySelector('#error-accion');
+  const guardar = document.querySelector('#guardar-accion');
+  const cancelar = document.querySelector('#cancelar-accion');
+  const notificaciones = prepararNotificaciones(actualizar);
+  const prioridades = ['Alta', 'Media', 'Baja'];
+  const etapas = [
+    ['Abierta', 'Asignación'], ['Asignada', 'Inicio'], ['En proceso', 'Trabajo'],
+    ['En espera', 'Espera'], ['Por aprobar', 'Aprobación'], ['Por recepcionar', 'Recepción']
+  ];
+  const orden = new Intl.Collator('es-CL');
+  let datosPanel, equipos, ordenes, tecnicos, nombres, guardarAccion;
+  let vista = 'activas';
+  let idDetalle = null;
+  let guardando = false;
+
+  const nombreUsuario = id => nombres.get(id) ?? (id ? 'Sin información' : 'Sin asignar');
+  const vencida = ot => workflow.estaActiva(ot) && Date.parse(ot.limiteCierre) < Date.now();
+  const plazo = ot => vencida(ot) ? 'Vencida' : 'En plazo';
+  const monto = valor => valor == null ? null : moneda.format(valor);
+  const decimal = valor => valor.toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+  function duracion(ms) {
+    const minutos = Math.floor(Math.max(0, ms) / 60000);
+    return `${Math.floor(minutos / 1440)} d ${Math.floor(minutos % 1440 / 60)} h ${minutos % 60} min`;
+  }
+
+  function boton(texto, accion, clase = 'btn-outline-primary') {
+    const nodo = elemento('button', texto, `btn ${clase}`);
+    nodo.type = 'button';
+    nodo.addEventListener('click', accion);
+    return nodo;
+  }
+
+  function opciones(select, pares, inicial = '') {
+    select.replaceChildren(...pares.map(([valor, texto]) => {
+      const opcion = elemento('option', texto);
+      opcion.value = valor;
+      return opcion;
+    }));
+    if (pares.some(([valor]) => valor === inicial)) select.value = inicial;
+  }
+
+  function pares(textos) {
+    return textos.map(texto => [texto, texto]);
+  }
+
+  function ficha(datos) {
+    const lista = elemento('dl', undefined, 'ficha mb-2');
+    for (const [nombre, valor] of datos) {
+      lista.append(elemento('dt', nombre), elemento('dd', valor == null || valor === '' ? 'Sin información' : valor));
+    }
+    return lista;
+  }
+
+  function bloque(titulo, ...contenido) {
+    const seccion = elemento('details', undefined, 'card card-body mb-2');
+    seccion.append(elemento('summary', titulo, 'fw-semibold'), ...contenido);
+    return seccion;
+  }
+
+  function pertenece(ot) {
+    return workflow.estaActiva(ot) === (vista === 'activas');
+  }
+
+  function cambiarVista(siguiente) {
+    vista = siguiente;
+    idDetalle = null;
+    for (const filtro of filtros.querySelectorAll('select')) filtro.value = '';
+    renderizar();
+  }
+
+  function abrirDetalle(ot) {
+    const destino = workflow.estaActiva(ot) ? 'activas' : 'historial';
+    if (vista !== destino) cambiarVista(destino);
+    idDetalle = ot.id;
+    renderizarDetalle();
+    detalle.querySelector('h2').focus();
+  }
+
+  function accesoDetalle(ot) {
+    const grupo = elemento('div', undefined, 'd-flex flex-column flex-sm-row align-items-start align-items-sm-center gap-2');
+    const ver = boton('Ver detalle', () => abrirDetalle(ot), 'btn-outline-primary btn-sm text-nowrap');
+    ver.dataset.detalleOt = ot.id;
+    ver.setAttribute('aria-label', `Ver detalle de ${ot.folio}`);
+    const lupa = elemento('i', undefined, 'bi bi-search me-1');
+    lupa.setAttribute('aria-hidden', 'true');
+    ver.prepend(lupa);
+    grupo.append(elemento('span', ot.folio, 'fw-semibold text-nowrap'), ver);
+    return grupo;
+  }
+
+  function renderizarTabla() {
+    const base = ordenes.filter(pertenece);
+    const definiciones = {
+      estado: pares(vista === 'activas' ? etapas.map(([estado]) => estado) : ['Cerrada', 'Anulada']),
+      prioridad: pares(prioridades),
+      familia: pares([...new Set(base.map(ot => equipos.get(ot.idActivo).familia))].sort(orden.compare)),
+      plazo: pares(['En plazo', 'Vencida']),
+      responsable: [['sin-asignar', 'Sin asignar'], ...tecnicos.map(item => [item.id, item.nombre])]
+    };
+    const valores = {};
+    for (const filtro of filtros.querySelectorAll('select')) {
+      opciones(filtro, [['', 'Todos'], ...definiciones[filtro.name]], filtro.value);
+      filtro.closest('label').hidden = filtro.name === 'plazo' && vista === 'historial';
+      valores[filtro.name] = filtro.value;
+    }
+    const visibles = base.filter(ot =>
+      (!valores.estado || ot.estado === valores.estado) &&
+      (!valores.prioridad || ot.prioridad === valores.prioridad) &&
+      (!valores.familia || equipos.get(ot.idActivo).familia === valores.familia) &&
+      (!valores.plazo || vista === 'historial' || plazo(ot) === valores.plazo) &&
+      (!valores.responsable || (ot.responsableId ?? 'sin-asignar') === valores.responsable)
+    );
+    filas.replaceChildren(...visibles.map(ot => {
+      const equipo = equipos.get(ot.idActivo);
+      const fila = elemento('tr');
+      const folio = elemento('th');
+      folio.scope = 'row';
+      folio.append(accesoDetalle(ot));
+      const celdaEquipo = elemento('td');
+      celdaEquipo.append(elemento('span', equipo.nombre), elemento('small', equipo.idActivo, 'd-block text-body-secondary'));
+      fila.append(folio, celdaEquipo, elemento('td', ot.estado), elemento('td', ot.prioridad),
+        elemento('td', vista === 'activas' ? `${plazo(ot)} · ${fechaHoraVisible(ot.limiteCierre)}` : fechaHoraVisible(ot.limiteCierre)),
+        elemento('td', nombreUsuario(ot.responsableId)));
+      return fila;
+    }));
+    document.querySelector('#total-ot').textContent = visibles.length ? `${visibles.length} OT` : 'No hay OT para esta selección.';
+  }
+
+  function datosContrato(equipo, ot) {
+    const contrato = datosPanel.contratos.find(item => item.idContrato === equipo.idContrato);
+    if (!contrato) return { contenido: elemento('p', 'Sin contrato asociado.', 'mb-0'), vigente: false };
+    const hoy = fechaCalendario();
+    const dias = diasEntre(hoy, contrato.fechaVencimiento);
+    const vigente = hoy >= contrato.fechaInicio && dias >= 0;
+    const situacion = hoy < contrato.fechaInicio ? 'No iniciado' : dias < 0 ? 'Vencido' : dias <= 90 ? 'Por vencer' : 'Vigente';
+    const venceSla = horas => fechaHoraVisible(new Date(Date.parse(ot.fechaApertura) + horas * 3600000));
+    return { vigente, contenido: ficha([
+      ['Contrato', contrato.idContrato], ['Proveedor', contrato.proveedor], ['Contacto', contrato.contacto],
+      ['Cobertura', contrato.cobertura], ['Exclusiones', contrato.exclusiones], ['Situación', situacion],
+      ['Inicio', fechaVisible(contrato.fechaInicio)], ['Vencimiento', fechaVisible(contrato.fechaVencimiento)],
+      ['SLA de respuesta', `${contrato.slaRespuestaH} h · ${venceSla(contrato.slaRespuestaH)}`],
+      ['SLA de solución', `${contrato.slaSolucionH} h · ${venceSla(contrato.slaSolucionH)}`]
+    ]) };
+  }
+
+  function fechaCalendario() {
+    const hoy = new Date();
+    return [hoy.getFullYear(), String(hoy.getMonth() + 1).padStart(2, '0'), String(hoy.getDate()).padStart(2, '0')].join('-');
+  }
+
+  function diasEntre(desde, hasta) {
+    return (Date.parse(hasta) - Date.parse(desde)) / 86400000;
+  }
+
+  function fichaActivo(equipo, ot, contrato) {
+    const hoy = fechaCalendario();
+    const antiguedad = diasEntre(equipo.fechaInstalacion, hoy) / 365.2425;
+    const restante = equipo.vidaUtil == null ? null : equipo.vidaUtil - antiguedad;
+    const diasGarantia = diasEntre(hoy, equipo.garantiaHasta);
+    const anteriores = ordenes.filter(item => item.idActivo === ot.idActivo && item.fechaApertura < ot.fechaApertura);
+    const cerradas = ordenes.filter(item => item.idActivo === ot.idActivo && item.estado === 'Cerrada');
+    const totalFallas = ordenes.filter(item => item.idActivo === ot.idActivo && item.estado !== 'Anulada').length;
+    const costos = cerradas.reduce((total, item) => total + (item.informe?.costos?.total ?? 0), 0);
+    const listaRepuestos = elemento('ul', undefined, 'mb-2');
+    for (const item of cerradas) {
+      for (const repuesto of item.informe?.repuestos ?? []) {
+        const nombre = datosPanel.repuestos.find(registro => registro.codigo === repuesto.codigo)?.nombre ?? repuesto.codigo;
+        listaRepuestos.append(elemento('li', `${fechaHoraVisible(item.fechaCierre)} · ${nombre} (${repuesto.codigo}) · ${repuesto.cantidad} · ${monto(repuesto.costoTotal) ?? 'Sin información de costo'} · ${item.folio}`));
+      }
+    }
+    const fallas = elemento('ul', undefined, 'mb-2');
+    for (const item of anteriores) {
+      const trabajo = workflow.tiemposPorEstado(item)['En proceso'];
+      fallas.append(elemento('li', `${item.folio} · ${fechaHoraVisible(item.fechaApertura)} · ${item.falla} · Causa: ${item.informe?.causa ?? 'Sin información'} · Reparación: ${trabajo == null ? 'Sin información' : duracion(trabajo)}`));
+    }
+    const info = ficha([
+      ['ID de activo', equipo.idActivo], ['Familia', equipo.familia], ['Nombre', equipo.nombre],
+      ['Marca', equipo.marca], ['Modelo', equipo.modelo], ['Serie', equipo.serie], ['Servicio', equipo.servicio],
+      ['Criticidad', equipo.criticidad], ['Estado en inventario', equipo.estado],
+      ['Compra', fechaVisible(equipo.fechaCompra)], ['Orden de compra', equipo.ordenCompra],
+      ['Proveedor de compra', equipo.proveedor], ['Costo de adquisición', monto(equipo.costoAdquisicion)],
+      ['Garantía hasta', fechaVisible(equipo.garantiaHasta)],
+      ['Garantía actual', diasGarantia < 0 ? 'Vencida' : `Vigente · ${diasGarantia} días restantes`],
+      ['Instalación', fechaVisible(equipo.fechaInstalacion)], ['Años de servicio', decimal(antiguedad)],
+      ['Vida útil', equipo.vidaUtil == null ? null : `${equipo.vidaUtil} años`],
+      ['Vida útil restante', restante == null ? null : restante < 0 ? 'Vida útil superada' : `${decimal(restante)} años`],
+      ['Total de fallas', totalFallas], ['Costo de mantenimiento acumulado', monto(costos)]
+    ]);
+    const seccion = bloque('Ficha del activo', info);
+    if (equipo.idContrato) {
+      seccion.append(boton(`Ver contrato ${equipo.idContrato}`, () => {
+        contrato.open = true;
+        contrato.querySelector('summary').focus();
+      }, 'btn-link'));
+    }
+    seccion.append(
+      elemento('h3', 'OT anteriores', 'h6 mt-2'), fallas.childElementCount ? fallas : elemento('p', 'Sin OT anteriores.'),
+      elemento('h3', 'Repuestos cambiados', 'h6'), listaRepuestos.childElementCount ? listaRepuestos : elemento('p', 'Sin intervenciones registradas.')
+    );
+    return seccion;
+  }
+
+  function historialOT(ot) {
+    const lista = elemento('ol', undefined, 'mb-0 ps-3');
+    for (const paso of ot.historial) {
+      let titulo = paso.estadoNuevo;
+      if (paso.accion === 'asignar') {
+        titulo = paso.responsableAnteriorId
+          ? `Reasignación de ${nombreUsuario(paso.responsableAnteriorId)} a ${nombreUsuario(paso.responsableId)}`
+          : `Asignada a ${nombreUsuario(paso.responsableId)}`;
+      }
+      if (paso.accion === 'prioridad') titulo = `Prioridad de ${paso.prioridadAnterior} a ${paso.prioridad}`;
+      if (paso.accion === 'condicion') titulo = paso.condicionUso;
+      const nota = [paso.motivoEspera, paso.comentario, paso.indicacionesUso].filter(Boolean).join(' · ');
+      lista.append(elemento('li', `${fechaHoraVisible(paso.fecha)} · ${nombreUsuario(paso.usuarioId)} · ${titulo}${nota ? ` · ${nota}` : ''}`, 'text-break mb-1'));
+    }
+    const tiempos = workflow.tiemposPorEstado(ot);
+    return bloque('Historial y tiempos', lista, ficha(etapas.map(([estado, etapa]) => [etapa, duracion(tiempos[estado] ?? 0)])));
+  }
+
+  function renderizarDetalle() {
+    const ot = ordenes.find(item => item.id === idDetalle);
+    detalle.hidden = !ot || vista === 'tecnicos' || !pertenece(ot);
+    if (detalle.hidden) {
+      detalle.replaceChildren();
+      return;
+    }
+    const equipo = equipos.get(ot.idActivo);
+    const titulo = elemento('h2', `${ot.folio} · ${equipo.nombre}`, 'h4');
+    titulo.tabIndex = -1;
+    const cabecera = elemento('div', undefined, 'd-flex flex-wrap justify-content-between align-items-center gap-2 mb-2');
+    cabecera.append(titulo, boton('Cerrar detalle', () => {
+      idDetalle = null;
+      renderizarDetalle();
+      [...filas.querySelectorAll('[data-detalle-ot]')].find(control => control.dataset.detalleOt === ot.id)?.focus();
+    }, 'btn-outline-secondary'));
+    const datos = datosContrato(equipo, ot);
+    const contrato = bloque('Contrato y SLA', datos.contenido);
+    const fichaOT = ficha([
+      ['Estado', ot.estado], ['Prioridad', ot.prioridad], ['Falla', ot.falla],
+      ['Comentario', ot.comentario], ['Solicitante', nombreUsuario(ot.solicitanteId)],
+      ['Responsable', nombreUsuario(ot.responsableId)], ['Apertura', fechaHoraVisible(ot.fechaApertura)],
+      ['Plazo de inicio', fechaHoraVisible(ot.limiteInicio)], ['Plazo de cierre', fechaHoraVisible(ot.limiteCierre)],
+      ['Disponibilidad clínica', disponibilidad(equipo, ot)],
+      ['Equipos del mismo nombre en el servicio', datosPanel.equipos.filter(item => item.servicio === equipo.servicio && item.nombre === equipo.nombre).length]
+    ]);
+    const acciones = elemento('div', undefined, 'd-flex flex-wrap gap-2 my-3');
+    if (workflow.estaActiva(ot)) {
+      const aviso = datos.vigente || diasEntre(fechaCalendario(), equipo.garantiaHasta) >= 0;
+      acciones.append(boton(ot.responsableId ? 'Reasignar' : 'Asignar', () => editarOT(ot, 'asignar', aviso), 'btn-primary'),
+        boton('Cambiar prioridad', () => editarOT(ot, 'prioridad')));
+      if (workflow.enEvaluacion(ot)) acciones.append(
+        boton('Definir condición de uso', () => editarOT(ot, 'condicion')),
+        boton('Anular OT', () => editarOT(ot, 'anular'), 'btn-outline-danger')
+      );
+    }
+    const informe = ot.informe ? ficha([
+      ['Diagnóstico', ot.informe.diagnostico], ['Causa', ot.informe.causa], ['Tareas', ot.informe.tareas],
+      ['Ejecutado por', ot.informe.ejecutadoPor],
+      ['Pruebas funcionales', ot.informe.pruebas], ['Verificación funcional', ot.informe.verificacionFuncional],
+      ['Seguridad eléctrica', ot.informe.seguridadElectrica], ['Horas-hombre', ot.informe.horasHombre],
+      ['Resultado', ot.informe.resultado], ['Veredicto', ot.informe.veredicto], ['Observaciones', ot.informe.observaciones]
+    ]) : elemento('p', 'Sin informe registrado.', 'mb-0');
+    detalle.replaceChildren(cabecera, fichaOT, acciones, fichaActivo(equipo, ot, contrato), contrato,
+      historialOT(ot), bloque('Informe', informe));
+  }
+
+  function cargaTecnico(tecnico) {
+    const activas = ordenes.filter(ot => ot.responsableId === tecnico.id && workflow.estaActiva(ot));
+    const porEstado = estado => activas.filter(ot => ot.estado === estado).length;
+    const carga = workflow.etapasCarga.map(porEstado);
+    return { activas, carga, total: carga.reduce((total, cantidad) => total + cantidad, 0), porEstado };
+  }
+
+  function porCarga() {
+    return tecnicos.map(tecnico => ({ ...tecnico, ...cargaTecnico(tecnico) })).sort((a, b) =>
+      Number(a.disponibilidad !== 'Disponible') - Number(b.disponibilidad !== 'Disponible') ||
+      a.total - b.total || orden.compare(a.nombre, b.nombre)
+    );
+  }
+
+  function renderizarTecnicos() {
+    const abiertos = new Set([...panelTecnicos.querySelectorAll('details[open]')].map(item => item.dataset.tecnico));
+    panelTecnicos.replaceChildren(...porCarga().map(tecnico => {
+      const tarjeta = elemento('article', undefined, 'card card-body');
+      const asignadas = elemento('ul', undefined, 'list-group list-group-flush');
+      for (const ot of tecnico.activas) {
+        const fila = elemento('li', undefined, 'list-group-item px-0');
+        fila.append(accesoDetalle(ot),
+          elemento('p', `${ot.estado} · ${ot.prioridad} · ${plazo(ot)} hasta ${fechaHoraVisible(ot.limiteCierre)}`, 'mb-1'),
+          elemento('p', `En la etapa: ${duracion(Date.now() - Date.parse(workflow.inicioEtapa(ot)))}`, 'mb-0'));
+        asignadas.append(fila);
+      }
+      const lista = bloque('Ver OT del técnico', asignadas.childElementCount ? asignadas : elemento('p', 'Sin OT activas.'));
+      lista.dataset.tecnico = tecnico.id;
+      lista.open = abiertos.has(tecnico.id);
+      tarjeta.append(
+        elemento('h2', tecnico.nombre, 'h5'), elemento('p', tecnico.especialidad),
+        ficha([
+          ['Disponibilidad', [tecnico.disponibilidad, tecnico.motivoAusencia].filter(Boolean).join(' · ')],
+          ['Carga activa', tecnico.total], ...workflow.etapasCarga.map((estado, indice) => [estado, tecnico.carga[indice]]),
+          ['Prioridad alta', tecnico.activas.filter(ot => ot.prioridad === 'Alta').length],
+          ['Vencidas', tecnico.activas.filter(vencida).length],
+          ['Por aprobar', tecnico.porEstado('Por aprobar')], ['Por recepcionar', tecnico.porEstado('Por recepcionar')]
+        ]), lista, boton('Cambiar disponibilidad', () => editarDisponibilidad(tecnico))
+      );
+      if (tecnico.disponibilidad === 'Ausente' && tecnico.activas.length) {
+        tarjeta.append(elemento('p', 'Tiene OT activas. Revisa si corresponde reasignarlas.', 'alert alert-warning mb-0 mt-2'));
+      }
+      return tarjeta;
+    }));
+  }
+
+  function campo(nombre, texto, alternativas, inicial = '') {
+    const etiqueta = elemento('label', texto, 'd-block mb-3');
+    const control = elemento(alternativas ? 'select' : 'textarea', undefined, alternativas ? 'form-select mt-1' : 'form-control mt-1');
+    control.name = nombre;
+    control.required = true;
+    if (alternativas) opciones(control, alternativas, inicial);
+    else control.rows = 2;
+    etiqueta.append(control);
+    campos.append(etiqueta);
+    return control;
+  }
+
+  function prepararAccion(titulo, accion) {
+    document.querySelector('#titulo-accion').textContent = titulo;
+    campos.replaceChildren();
+    errorAccion.hidden = true;
+    guardar.disabled = false;
+    guardarAccion = accion;
+  }
+
+  function campoCondicional(control, coincide, subordinado) {
+    const actualizar = () => {
+      subordinado.disabled = control.value !== coincide;
+      subordinado.closest('label').hidden = subordinado.disabled;
+    };
+    control.addEventListener('change', actualizar);
+    actualizar();
+  }
+
+  function editarOT(ot, accion, aviso) {
+    const titulos = {
+      asignar: ot.responsableId ? 'Reasignar' : 'Asignar', prioridad: 'Cambiar prioridad',
+      condicion: 'Definir condición de uso', anular: 'Anular OT'
+    };
+    prepararAccion(`${titulos[accion]} · ${ot.folio}`, valores => store.actualizarOT(ot.id, {
+      longitud: ot.historial.length, fecha: ot.historial.at(-1)?.fecha
+    }, accion, valores));
+    if (accion === 'asignar') {
+      if (aviso) campos.append(elemento('p', 'Evaluar gestión con el proveedor', 'alert alert-warning'));
+      const candidatos = porCarga().filter(tecnico => tecnico.id !== ot.responsableId);
+      const seleccionar = campo('responsableId', 'Técnico responsable', [['', 'Selecciona un técnico'], ...candidatos.map(tecnico => [
+        tecnico.id, `${tecnico.nombre} · ${tecnico.especialidad} · ${tecnico.disponibilidad} · Carga ${tecnico.total}`
+      ])]);
+      for (const opcion of seleccionar.options) {
+        if (candidatos.some(item => item.id === opcion.value && item.disponibilidad !== 'Disponible')) opcion.disabled = true;
+      }
+      guardar.disabled = !candidatos.some(tecnico => tecnico.disponibilidad === 'Disponible');
+    }
+    if (accion === 'prioridad') {
+      campo('prioridad', 'Nueva prioridad', [['', 'Selecciona una prioridad'], ...pares(prioridades.filter(item => item !== ot.prioridad))]);
+      campo('comentario', 'Justificación');
+    }
+    if (accion === 'condicion') {
+      const condicion = campo('condicionUso', 'Condición de uso', [
+        ['', 'Selecciona una condición'], ['Operativo con falla', 'Usar con precaución'], ['Fuera de servicio', 'Fuera de servicio']
+      ]);
+      campo('comentario', 'Justificación');
+      campoCondicional(condicion, 'Operativo con falla', campo('indicacionesUso', 'Indicaciones para el servicio clínico'));
+    }
+    if (accion === 'anular') campo('comentario', 'Motivo de anulación');
+    dialogo.showModal();
+  }
+
+  function editarDisponibilidad(tecnico) {
+    prepararAccion(`Disponibilidad · ${tecnico.nombre}`, datos => store.actualizarDisponibilidad(tecnico.id, datos));
+    if (tecnico.activas.length) campos.append(elemento('p', `Tiene ${tecnico.activas.length} OT activas. Si marcas ausencia, revisa su reasignación.`, 'alert alert-warning'));
+    const disponibilidad = campo('disponibilidad', 'Disponibilidad', pares(['Disponible', 'Ausente']), tecnico.disponibilidad);
+    campoCondicional(disponibilidad, 'Ausente', campo('motivoAusencia', 'Motivo de ausencia',
+      [['', 'Selecciona un motivo'], ...pares(workflow.motivosAusencia)], tecnico.motivoAusencia ?? ''));
+    dialogo.showModal();
+  }
+
+  function renderizar() {
+    for (const botonVista of nav.querySelectorAll('button')) botonVista.setAttribute('aria-pressed', botonVista.dataset.vista === vista);
+    panelOrdenes.hidden = vista === 'tecnicos';
+    panelTecnicos.hidden = vista !== 'tecnicos';
+    if (vista === 'tecnicos') renderizarTecnicos();
+    else renderizarTabla();
+    renderizarDetalle();
+  }
+
+  async function actualizar() {
+    datosPanel = await store.obtenerPanelJefatura();
+    equipos = new Map(datosPanel.equipos.map(equipo => [equipo.idActivo, equipo]));
+    nombres = new Map(datosPanel.usuarios.map(usuario => [usuario.id, usuario.nombre]));
+    tecnicos = datosPanel.tecnicos;
+    ordenes = [...datosPanel.demo.ordenes].sort((a, b) => b.fechaApertura.localeCompare(a.fechaApertura));
+    renderizar();
+    await notificaciones(datosPanel.demo);
+  }
+
+  nav.addEventListener('click', evento => {
+    const botonVista = evento.target.closest('[data-vista]');
+    if (botonVista) cambiarVista(botonVista.dataset.vista);
+  });
+  filtros.addEventListener('change', renderizarTabla);
+  cancelar.addEventListener('click', () => dialogo.close());
+  dialogo.addEventListener('cancel', evento => {
+    if (guardando) evento.preventDefault();
+  });
+  formulario.addEventListener('submit', async evento => {
+    evento.preventDefault();
+    if (guardando) return;
+    guardando = guardar.disabled = cancelar.disabled = true;
+    errorAccion.hidden = true;
+    try {
+      const ot = await guardarAccion(Object.fromEntries(new FormData(formulario)));
+      dialogo.close();
+      resultado.textContent = ot ? `${ot.folio} actualizada.` : 'Disponibilidad actualizada.';
+      await actualizar().catch(mostrarError);
+    } catch (error) {
+      errorAccion.textContent = error.message;
+      errorAccion.hidden = false;
+    } finally {
+      guardando = guardar.disabled = cancelar.disabled = false;
+    }
+  });
+  await actualizar();
+  resultado.textContent = '';
+  nav.hidden = false;
+  store.alCambiarDatos(() => actualizar().catch(mostrarError));
+}
+
+prepararJefatura().catch(error => {
+  document.querySelector('#resultado-jefatura').textContent = '';
+  mostrarError(error);
+});

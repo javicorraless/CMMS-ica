@@ -1,5 +1,13 @@
 const workflow = (() => {
   const plazos = { Alta: [2, 24], Media: [8, 72], Baja: [24, 168] };
+  const etapasCarga = ['Asignada', 'En proceso', 'En espera'];
+  const motivosAusencia = ['Turno libre', 'Licencia', 'Vacaciones', 'Capacitación', 'Otro'];
+
+  function calcularPlazos(prioridad, fechaApertura) {
+    const [horasInicio, horasCierre] = plazos[prioridad];
+    const vencimiento = horas => new Date(Date.parse(fechaApertura) + horas * 3600000).toISOString();
+    return { limiteInicio: vencimiento(horasInicio), limiteCierre: vencimiento(horasCierre) };
+  }
 
   function estaActiva(ot) {
     return ot.estado !== 'Cerrada' && ot.estado !== 'Anulada';
@@ -24,14 +32,12 @@ const workflow = (() => {
       ahora.getFullYear(), String(ahora.getMonth() + 1).padStart(2, '0'),
       String(ahora.getDate()).padStart(2, '0')
     ].join('-');
-    const [horasInicio, horasCierre] = plazos[equipo.criticidad];
-    const vencimiento = horas => new Date(ahora.getTime() + horas * 3600000).toISOString();
     const estado = 'Abierta';
     return {
       id: crypto.randomUUID(), folio: `OT ${String(numero).padStart(4, '0')}`,
       idActivo: equipo.idActivo, solicitanteId: usuario.id, fechaApertura, falla, comentario,
       condicionUso: 'Pendiente de evaluación', prioridad: equipo.criticidad, estado,
-      limiteInicio: vencimiento(horasInicio), limiteCierre: vencimiento(horasCierre),
+      ...calcularPlazos(equipo.criticidad, fechaApertura),
       enGarantia: fechaLocal <= equipo.garantiaHasta, responsableId: null,
       historial: [{
         fecha: fechaApertura, usuarioId: usuario.id, estadoAnterior: null, estadoNuevo: estado,
@@ -41,17 +47,109 @@ const workflow = (() => {
     };
   }
 
+  function enEvaluacion(ot) {
+    return ['Abierta', 'Asignada'].includes(ot.estado);
+  }
+
+  function actualizarOT({ ot, usuario, accion, datos, tecnicos }) {
+    if (usuario?.rol !== 'jefe') throw new Error('Solo la jefatura puede modificar esta OT.');
+    if (!estaActiva(ot)) throw new Error('La OT ya está cerrada o anulada.');
+    const comentario = typeof datos.comentario === 'string' ? datos.comentario.trim() : '';
+    const paso = {
+      fecha: new Date().toISOString(), usuarioId: usuario.id, estadoAnterior: ot.estado,
+      estadoNuevo: ot.estado, motivoEspera: null, comentario, accion
+    };
+    let cambios;
+    switch (accion) {
+      case 'asignar': {
+        const tecnico = tecnicos.find(item => item.id === datos.responsableId);
+        if (!tecnico || tecnico.disponibilidad !== 'Disponible') throw new Error('Selecciona un técnico disponible.');
+        if (ot.responsableId === tecnico.id) throw new Error('Ese técnico ya es el responsable.');
+        paso.responsableAnteriorId = ot.responsableId;
+        paso.responsableId = tecnico.id;
+        paso.estadoNuevo = ot.estado === 'Abierta' ? 'Asignada' : ot.estado;
+        cambios = { responsableId: tecnico.id };
+        break;
+      }
+      case 'prioridad':
+        if (!Object.hasOwn(plazos, datos.prioridad) || datos.prioridad === ot.prioridad) {
+          throw new Error('Selecciona una prioridad distinta.');
+        }
+        if (!comentario) throw new Error('Ingresa la justificación del cambio de prioridad.');
+        paso.prioridadAnterior = ot.prioridad;
+        paso.prioridad = datos.prioridad;
+        cambios = { prioridad: datos.prioridad, ...calcularPlazos(datos.prioridad, ot.fechaApertura) };
+        break;
+      case 'condicion': {
+        if (!enEvaluacion(ot)) throw new Error('La condición de uso solo se puede definir en una OT abierta o asignada.');
+        if (!['Operativo con falla', 'Fuera de servicio'].includes(datos.condicionUso)) {
+          throw new Error('Selecciona una condición de uso.');
+        }
+        if (!comentario) throw new Error('Ingresa la justificación de la decisión.');
+        const indicaciones = typeof datos.indicacionesUso === 'string' ? datos.indicacionesUso.trim() : '';
+        if (datos.condicionUso === 'Operativo con falla' && !indicaciones) {
+          throw new Error('Ingresa las indicaciones para el servicio clínico.');
+        }
+        paso.condicionUso = datos.condicionUso;
+        paso.indicacionesUso = datos.condicionUso === 'Operativo con falla' ? indicaciones : '';
+        cambios = { condicionUso: paso.condicionUso, indicacionesUso: paso.indicacionesUso };
+        break;
+      }
+      case 'anular':
+        if (!enEvaluacion(ot)) throw new Error('Solo se pueden anular OT abiertas o asignadas.');
+        if (!comentario) throw new Error('Ingresa el motivo de anulación.');
+        paso.estadoNuevo = 'Anulada';
+        cambios = {};
+        break;
+      default:
+        throw new Error('Acción de OT desconocida.');
+    }
+    return { ...ot, ...cambios, estado: paso.estadoNuevo, historial: [...ot.historial, paso] };
+  }
+
+  function validarDisponibilidad(usuario, tecnico, disponibilidad, motivoAusencia) {
+    if (usuario?.rol !== 'jefe' || !tecnico) throw new Error('Solo la jefatura puede actualizar a un técnico.');
+    if (!['Disponible', 'Ausente'].includes(disponibilidad)) throw new Error('Selecciona una disponibilidad válida.');
+    if (disponibilidad === 'Ausente' && !motivosAusencia.includes(motivoAusencia)) {
+      throw new Error('Selecciona el motivo de ausencia.');
+    }
+    return { disponibilidad, motivoAusencia: disponibilidad === 'Ausente' ? motivoAusencia : null };
+  }
+
+  function inicioEtapa(ot) {
+    return ot.historial.findLast(paso => paso.estadoAnterior !== paso.estadoNuevo)?.fecha ?? ot.fechaApertura;
+  }
+
+  function tiemposPorEstado(ot, ahora = Date.now()) {
+    const cambios = ot.historial.filter(paso => paso.estadoAnterior !== paso.estadoNuevo);
+    const tiempos = {};
+    cambios.forEach((paso, indice) => {
+      if (!estaActiva({ estado: paso.estadoNuevo })) return;
+      const siguiente = cambios[indice + 1];
+      const fin = siguiente ? Date.parse(siguiente.fecha) : ahora;
+      tiempos[paso.estadoNuevo] = (tiempos[paso.estadoNuevo] ?? 0) + Math.max(0, fin - Date.parse(paso.fecha));
+    });
+    return tiempos;
+  }
+
   function notificaciones(ordenes, usuario) {
     return ordenes.flatMap(ot => ot.historial.flatMap((paso, indice) => {
-      if (paso.estadoAnterior === paso.estadoNuevo) return [];
+      const cambioEstado = paso.estadoAnterior !== paso.estadoNuevo;
       const apertura = paso.estadoNuevo === 'Abierta';
       const esSolicitante = usuario.id === ot.solicitanteId;
       const avisaJefatura = usuario.rol === 'jefe' &&
-        (apertura || paso.estadoNuevo === 'Por aprobar' || paso.estadoAnterior === 'Por recepcionar');
-      if (!esSolicitante && !avisaJefatura) return [];
-      const mensaje = apertura
+        cambioEstado && (apertura || paso.estadoNuevo === 'Por aprobar' || paso.estadoAnterior === 'Por recepcionar');
+      const avisaTecnico = usuario.rol === 'tecnico' && paso.accion === 'asignar' && paso.responsableId === usuario.id;
+      const avisaServicio = esSolicitante && (cambioEstado || paso.accion === 'condicion');
+      if (!avisaServicio && !avisaJefatura && !avisaTecnico) return [];
+      let mensaje = apertura
         ? (esSolicitante ? 'Solicitud registrada' : 'Nueva solicitud de mantenimiento')
         : paso.estadoNuevo;
+      if (avisaTecnico) mensaje = paso.responsableAnteriorId ? 'OT reasignada a ti' : 'OT asignada a ti';
+      if (paso.accion === 'condicion') {
+        mensaje = paso.condicionUso === 'Operativo con falla'
+          ? `Usar con precaución: ${paso.indicacionesUso}` : 'No usar: equipo fuera de servicio';
+      }
       return [{
         id: `${ot.id}:${paso.fecha}:${indice}`, destinatarioId: usuario.id,
         otId: ot.id, mensaje: `${ot.folio} · ${mensaje}`, fecha: paso.fecha
@@ -59,5 +157,8 @@ const workflow = (() => {
     })).sort((a, b) => b.fecha.localeCompare(a.fecha));
   }
 
-  return { abrir, estaActiva, notificaciones };
+  return {
+    abrir, estaActiva, enEvaluacion, actualizarOT, validarDisponibilidad,
+    etapasCarga, motivosAusencia, inicioEtapa, tiemposPorEstado, notificaciones
+  };
 })();
