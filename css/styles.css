@@ -75,4 +75,13 @@ body {
 [aria-pressed="true"] { background: var(--azul-principal); color: white; }
 summary.btn { min-height: 44px; }
 
+#notificaciones > summary.btn {
+  --bs-btn-bg: #D4AF37;
+  --bs-btn-border-color: #D4AF37;
+  --bs-btn-hover-bg: #c7a42e;
+  --bs-btn-hover-border-color: #c7a42e;
+  --bs-btn-active-bg: #b59224;
+  --bs-btn-active-border-color: #b59224;
+}
+
 [data-rol="jefe"] [hidden] { display: none !important; }

@@ -91,32 +91,48 @@ function prepararServicio(equipos, actualizar) {
   verSolicitudes.addEventListener('click', () => cambiarVista(false));
 
   const porId = new Map(equipos.map(equipo => [equipo.idActivo, equipo]));
+  const tarjetasSolicitud = new Map();
   function renderizarSolicitudes(ordenes, usuario) {
     const solicitudes = ordenes.filter(ot => ot.solicitanteId === usuario.id && porId.has(ot.idActivo));
+    tarjetasSolicitud.clear();
     document.querySelector('#sin-solicitudes').hidden = solicitudes.length > 0;
     document.querySelector('#solicitudes').replaceChildren(...solicitudes.map(ot => {
       const equipo = porId.get(ot.idActivo);
       const tarjeta = elemento('article', undefined, 'card card-body');
+      const titulo = elemento('h3', `${ot.folio} · ${ot.estado}`, 'h5');
+      titulo.tabIndex = -1;
       const detalle = elemento('details', undefined, 'mt-2');
       const historial = elemento('ol', undefined, 'mt-2 mb-0 ps-3');
       for (const paso of ot.historial) {
         historial.append(elemento('li', `${fechaHoraVisible(paso.fecha)} · ${paso.estadoNuevo}`));
       }
       detalle.append(elemento('summary', 'Historial'), historial);
-      const vencida = workflow.estaActiva(ot) && Date.parse(ot.limiteCierre) < Date.now();
+      const atrasada = workflow.estaAtrasada(ot);
       tarjeta.append(
-        elemento('h3', `${ot.folio} · ${ot.estado}`, 'h5'),
+        titulo,
         elemento('p', equipo.nombre, 'fw-semibold mb-1'),
         elemento('p', `${equipo.marca} · ${equipo.modelo} · Serie ${equipo.serie}`, 'mb-2'),
         elemento('p', ot.falla, 'mb-2'),
         elemento('p', `Apertura: ${fechaHoraVisible(ot.fechaApertura)}`, 'mb-1'),
-        elemento('p', `Plazo de cierre: ${fechaHoraVisible(ot.limiteCierre)}${vencida ? ' · Vencida' : ''}`, 'mb-1')
+        elemento('p', `Plazo de cierre: ${fechaHoraVisible(ot.limiteCierre)}${atrasada ? ' · Atrasada' : ''}`, 'mb-1')
       );
       if (ot.comentario) tarjeta.append(elemento('p', ot.comentario, 'text-break mb-1'));
       tarjeta.append(detalle);
+      tarjetasSolicitud.set(ot.id, { titulo, detalle });
       return tarjeta;
     }));
   }
 
-  return { reportar, renderizarSolicitudes };
+  function destinoSolicitud(id) {
+    if (!tarjetasSolicitud.has(id)) return null;
+    return () => {
+      const solicitud = tarjetasSolicitud.get(id);
+      if (!solicitud) return;
+      cambiarVista(false);
+      solicitud.detalle.open = true;
+      solicitud.titulo.focus();
+    };
+  }
+
+  return { reportar, renderizarSolicitudes, destinoSolicitud };
 }

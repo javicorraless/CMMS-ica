@@ -13,7 +13,7 @@ async function prepararJefatura() {
   const errorAccion = document.querySelector('#error-accion');
   const guardar = document.querySelector('#guardar-accion');
   const cancelar = document.querySelector('#cancelar-accion');
-  const notificaciones = prepararNotificaciones(actualizar);
+  const notificaciones = prepararNotificaciones(actualizar, ot => () => abrirDetalle(ot));
   const prioridades = ['Alta', 'Media', 'Baja'];
   const etapas = [
     ['Abierta', 'Asignación'], ['Asignada', 'Inicio'], ['En proceso', 'Trabajo'],
@@ -26,8 +26,7 @@ async function prepararJefatura() {
   let guardando = false;
 
   const nombreUsuario = id => nombres.get(id) ?? (id ? 'Sin información' : 'Sin asignar');
-  const vencida = ot => workflow.estaActiva(ot) && Date.parse(ot.limiteCierre) < Date.now();
-  const plazo = ot => vencida(ot) ? 'Vencida' : 'En plazo';
+  const plazo = ot => workflow.estaAtrasada(ot) ? 'Atrasada' : 'En plazo';
   const monto = valor => valor == null ? null : moneda.format(valor);
   const decimal = valor => valor.toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
@@ -90,7 +89,7 @@ async function prepararJefatura() {
   }
 
   function accesoDetalle(ot) {
-    const grupo = elemento('div', undefined, 'd-flex flex-column flex-sm-row align-items-start align-items-sm-center gap-2');
+    const grupo = elemento('div', undefined, 'd-flex flex-column align-items-start gap-2');
     const ver = boton('Ver detalle', () => abrirDetalle(ot), 'btn-outline-primary btn-sm text-nowrap');
     ver.dataset.detalleOt = ot.id;
     ver.setAttribute('aria-label', `Ver detalle de ${ot.folio}`);
@@ -107,7 +106,7 @@ async function prepararJefatura() {
       estado: pares(vista === 'activas' ? etapas.map(([estado]) => estado) : ['Cerrada', 'Anulada']),
       prioridad: pares(prioridades),
       familia: pares([...new Set(base.map(ot => equipos.get(ot.idActivo).familia))].sort(orden.compare)),
-      plazo: pares(['En plazo', 'Vencida']),
+      plazo: pares(['En plazo', 'Atrasada']),
       responsable: [['sin-asignar', 'Sin asignar'], ...tecnicos.map(item => [item.id, item.nombre])]
     };
     const valores = {};
@@ -313,7 +312,7 @@ async function prepararJefatura() {
           ['Disponibilidad', [tecnico.disponibilidad, tecnico.motivoAusencia].filter(Boolean).join(' · ')],
           ['Carga activa', tecnico.total], ...workflow.etapasCarga.map((estado, indice) => [estado, tecnico.carga[indice]]),
           ['Prioridad alta', tecnico.activas.filter(ot => ot.prioridad === 'Alta').length],
-          ['Vencidas', tecnico.activas.filter(vencida).length],
+          ['Atrasadas', tecnico.activas.filter(ot => workflow.estaAtrasada(ot)).length],
           ['Por aprobar', tecnico.porEstado('Por aprobar')], ['Por recepcionar', tecnico.porEstado('Por recepcionar')]
         ]), lista, boton('Cambiar disponibilidad', () => editarDisponibilidad(tecnico))
       );

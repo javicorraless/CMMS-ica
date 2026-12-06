@@ -97,9 +97,10 @@ function tarjeta(equipo, ordenes, rol, reportar) {
   return tarjeta;
 }
 
-function prepararNotificaciones(actualizar) {
+function prepararNotificaciones(actualizar, obtenerDestino) {
   const panel = document.querySelector('#notificaciones');
   if (!panel) return null;
+  const resumen = panel.querySelector('summary');
   const contador = panel.querySelector('[data-contador]');
   const lista = panel.querySelector('[data-notificaciones]');
   const marcar = panel.querySelector('[data-leidas]');
@@ -120,17 +121,52 @@ function prepararNotificaciones(actualizar) {
     contador.textContent = noLeidas.length;
     contador.setAttribute('aria-label', `${noLeidas.length} sin leer`);
     marcar.disabled = !noLeidas.length;
+    const ordenes = new Map(demo.ordenes.map(ot => [ot.id, ot]));
     const filas = notificaciones.map(item => {
       const fila = elemento('li', undefined, 'list-group-item');
-      fila.append(
+      const mensaje = elemento('div', undefined, 'text-break');
+      mensaje.append(
         elemento('span', item.mensaje, item.leida ? '' : 'fw-semibold'),
         elemento('small', fechaHoraVisible(item.fecha), 'd-block text-body-secondary')
       );
+      fila.classList.add('d-flex', 'flex-wrap', 'align-items-center', 'justify-content-between', 'gap-2');
+      fila.append(mensaje);
+      const ot = ordenes.get(item.otId);
+      const destino = ot && obtenerDestino(ot);
+      if (destino) {
+        const ver = elemento('button', 'Ver detalle', 'btn btn-sm btn-outline-primary text-nowrap');
+        ver.type = 'button';
+        ver.setAttribute('aria-label', `Ver detalle de ${ot.folio}`);
+        const lupa = elemento('i', undefined, 'bi bi-search me-1');
+        lupa.setAttribute('aria-hidden', 'true');
+        ver.prepend(lupa);
+        ver.addEventListener('click', () => {
+          panel.open = false;
+          resumen.focus({ preventScroll: true });
+          destino();
+        });
+        fila.append(ver);
+      }
       return fila;
     });
     if (!filas.length) filas.push(elemento('li', 'Sin notificaciones.', 'list-group-item'));
     lista.replaceChildren(...filas);
     panel.hidden = false;
+  };
+}
+
+function destinoTecnico(dialogo, equipo, ot) {
+  if (!equipo) return null;
+  return () => {
+    dialogo.querySelector('h2').textContent = `${ot.folio} · ${ot.estado}`;
+    dialogo.querySelector('[data-detalle-tecnico]').replaceChildren(
+      elemento('p', `${equipo.nombre} · ${equipo.marca} ${equipo.modelo} · Serie ${equipo.serie}`),
+      elemento('p', `Falla reportada: ${ot.falla}`, 'text-break'),
+      elemento('p', `Prioridad: ${ot.prioridad}`),
+      elemento('p', `Plazo de inicio: ${fechaHoraVisible(ot.limiteInicio)}`),
+      elemento('p', `Plazo de cierre: ${fechaHoraVisible(ot.limiteCierre)}${workflow.estaAtrasada(ot) ? ' · Atrasada' : ''}`)
+    );
+    dialogo.showModal();
   };
 }
 
@@ -143,7 +179,14 @@ async function prepararVista() {
     : equipos;
   let ordenes;
   const servicio = usuario.rol === 'servicio' ? prepararServicio(visibles, actualizar) : null;
-  const notificaciones = prepararNotificaciones(actualizar);
+  const detalleTecnico = document.querySelector('#detalle-notificacion-tecnico');
+  const notificaciones = prepararNotificaciones(actualizar, ot => {
+    if (servicio) return servicio.destinoSolicitud(ot.id);
+    if (detalleTecnico && ot.responsableId === usuario.id) {
+      return destinoTecnico(detalleTecnico, visibles.find(equipo => equipo.idActivo === ot.idActivo), ot);
+    }
+    return null;
+  });
 
   function renderizar() {
     const texto = buscar.value.trim().toLocaleLowerCase('es-CL');

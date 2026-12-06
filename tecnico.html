@@ -9,10 +9,10 @@
   <link rel="stylesheet" href="css/styles.css">
   <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script defer src="js/seed.js"></script>
-  <script defer src="js/workflow.js"></script>
+  <script defer src="js/workflow.js?v=2"></script>
   <script defer src="js/store.js"></script>
   <script defer src="js/auth.js"></script>
-  <script defer src="js/ui.js"></script>
+  <script defer src="js/ui.js?v=3"></script>
 </head>
 <body data-rol="tecnico">
   <header class="barra">
@@ -27,7 +27,7 @@
     <p class="text-body-secondary">Modo de demostración</p>
     <p id="error" class="alert alert-danger" role="alert" hidden></p>
     <details id="notificaciones" class="mb-4" hidden>
-      <summary class="btn btn-outline-secondary">
+      <summary class="btn btn-warning">
         <i class="bi bi-bell" aria-hidden="true"></i> Notificaciones
         <span data-contador class="badge text-bg-secondary"></span>
       </summary>
@@ -38,6 +38,13 @@
     <input id="buscar" type="search" class="form-control buscador" disabled>
     <p id="estado-lista" role="status" class="mt-3 text-body-secondary">Cargando inventario…</p>
     <div id="equipos" class="equipos"></div>
+    <dialog id="detalle-notificacion-tecnico" class="reporte rounded-3" aria-labelledby="titulo-detalle-tecnico">
+      <h2 id="titulo-detalle-tecnico" class="h4"></h2>
+      <div data-detalle-tecnico></div>
+      <form method="dialog" class="text-end">
+        <button class="btn btn-outline-secondary">Cerrar detalle</button>
+      </form>
+    </dialog>
   </main>
 </body>
 </html>

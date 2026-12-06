@@ -160,7 +160,7 @@ Listas aprobadas para las familias del inventario:
 - La OT guarda el texto de la falla elegida, aunque la lista cambie después.
 
 ### 5.4 Jefatura de la UIC
-- **Panel:** OT por estado, OT activas de prioridad Alta, OT vencidas, OT por aprobar, OT por recepcionar, equipos no disponibles, contratos por vencer y repuestos bajo el stock mínimo.
+- **Panel:** OT por estado, OT activas de prioridad Alta, OT atrasadas, OT por aprobar, OT por recepcionar, equipos no disponibles, contratos por vencer y repuestos bajo el stock mínimo.
 - **Dashboard de tiempos e indicadores** (sección 9.3).
 - **OT:** tabla con filtros por estado, prioridad, familia, plazo y responsable.
 - **Detalle de OT:** ficha del activo, historial, informe, contrato y línea de tiempo con la duración de cada etapa.
@@ -179,7 +179,7 @@ Listas aprobadas para las familias del inventario:
 La jefatura **no abre OT ni da la recepción conforme**.
 
 ### 5.5 Técnico
-- Lista de **sus OT asignadas**, ordenadas por prioridad y plazo, con aviso en las vencidas.
+- Lista de **sus OT asignadas**, ordenadas por prioridad y plazo, con aviso en las atrasadas.
 - Al abrir una OT: datos del activo según la sección 5.2, avisos de garantía y contrato, falla reportada e historial.
 - Botones **Iniciar**, **Poner en espera** (con tipo de motivo y comentario) y **Reanudar**.
 - Consultar proveedor, cobertura, exclusiones y vigencia del contrato como doble verificación, y confirmarlo en el informe.
@@ -218,7 +218,7 @@ Cálculos:
 | Nombre y especialidad | Del usuario |
 | Disponibilidad | **Disponible** o **Ausente** (turno libre, licencia, vacaciones, capacitación u otro). La marca la jefatura |
 | Carga activa | Número de OT *Asignadas*, *En proceso* y *En espera*, con el detalle por estado |
-| Urgencia | OT activas de prioridad Alta y OT vencidas |
+| Urgencia | OT activas de prioridad Alta y OT atrasadas |
 | Por aprobar y por recepcionar | Se muestran aparte; no suman carga porque esperan a la jefatura o al servicio |
 
 - Al seleccionar un técnico se ven sus OT, con prioridad, estado, plazo y tiempo en la etapa actual.
@@ -291,7 +291,7 @@ Los plazos son valores propuestos para la demostración; ajustar según la pauta
 
 - Se cuentan en horas corridas desde la apertura hasta la recepción conforme. Para auditoría se mide además si la liberación ocurrió antes de esa misma fecha límite.
 - Las fechas límite se guardan en la OT; si cambia la prioridad, se recalculan desde la apertura.
-- Una OT activa se muestra como **En plazo** o **Vencida**.
+- Una OT activa se muestra como **En plazo** o **Atrasada** según su plazo de cierre.
 
 ## 8. Informe, liberación y cierre
 
@@ -391,7 +391,7 @@ Los cumplimientos se muestran en total y por prioridad, sin contar las OT anulad
 
 ### 9.3 Dashboard de la jefatura (deseable, si el tiempo alcanza)
 
-1. **Resumen:** backlog, OT vencidas, tiempo total promedio, MTTR y cumplimiento de liberación y de cierre.
+1. **Resumen:** backlog, OT atrasadas, tiempo total promedio, MTTR y cumplimiento de liberación y de cierre.
 2. **¿Dónde se demoran las OT?** Promedio de las seis etapas en OT cerradas, en barras, destacando la mayor.
 3. **Causas de espera:** horas acumuladas por tipo de motivo.
 4. **OT activas:** etapa actual, tiempo en ella, tiempo total y plazo, ordenadas por urgencia.

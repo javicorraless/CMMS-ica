@@ -13,6 +13,10 @@ const workflow = (() => {
     return ot.estado !== 'Cerrada' && ot.estado !== 'Anulada';
   }
 
+  function estaAtrasada(ot, ahora = Date.now()) {
+    return estaActiva(ot) && Date.parse(ot.limiteCierre) < ahora;
+  }
+
   function abrir({ equipo, usuario, ordenes, numero, falla, comentario }) {
     if (usuario?.rol !== 'servicio' || !equipo || equipo.servicio !== usuario.servicio) {
       throw new Error('Solo el servicio clínico puede reportar fallas de sus equipos.');
@@ -158,7 +162,7 @@ const workflow = (() => {
   }
 
   return {
-    abrir, estaActiva, enEvaluacion, actualizarOT, validarDisponibilidad,
+    abrir, estaActiva, estaAtrasada, enEvaluacion, actualizarOT, validarDisponibilidad,
     etapasCarga, motivosAusencia, inicioEtapa, tiemposPorEstado, notificaciones
   };
 })();
