@@ -38,10 +38,17 @@ function fechaVisible(fecha) {
   return fecha?.split('-').reverse().join('-') ?? 'Sin información';
 }
 
-function tarjeta(equipo, ordenes, rol) {
+function fechaHoraVisible(fecha) {
+  const fechaHora = new Date(fecha);
+  const dos = numero => String(numero).padStart(2, '0');
+  return `${dos(fechaHora.getDate())}-${dos(fechaHora.getMonth() + 1)}-${fechaHora.getFullYear()} ${dos(fechaHora.getHours())}:${dos(fechaHora.getMinutes())}`;
+}
+
+function tarjeta(equipo, ordenes, rol, reportar) {
   const tarjeta = elemento('article', undefined, 'card h-100');
   const cuerpo = elemento('div', undefined, 'card-body');
-  const ot = ordenes.at(0);
+  const activa = ordenes.find(orden => orden.estado !== 'Cerrada' && orden.estado !== 'Anulada');
+  const ot = activa ?? ordenes.at(0);
   const aviso = disponibilidad(equipo, ot);
   cuerpo.append(
     elemento('h2', equipo.nombre, 'h5'),
@@ -55,6 +62,12 @@ function tarjeta(equipo, ordenes, rol) {
   for (const orden of estados) {
     const texto = rol === 'servicio' ? orden.estado : `${orden.folio} · ${orden.estado}`;
     cuerpo.append(elemento('p', texto, 'mb-1 fw-semibold'));
+  }
+  if (reportar && !activa) {
+    const boton = elemento('button', 'Reportar falla', 'btn btn-primary w-100 mt-3');
+    boton.type = 'button';
+    boton.addEventListener('click', () => reportar(equipo));
+    cuerpo.append(boton);
   }
   if (rol !== 'servicio') {
     const fechas = equipo.fechaInstalacion;
@@ -87,6 +100,43 @@ function tarjeta(equipo, ordenes, rol) {
   return tarjeta;
 }
 
+function prepararNotificaciones(actualizar) {
+  const panel = document.querySelector('#notificaciones');
+  if (!panel) return null;
+  const contador = panel.querySelector('[data-contador]');
+  const lista = panel.querySelector('[data-notificaciones]');
+  const marcar = panel.querySelector('[data-leidas]');
+  let noLeidas = [];
+  marcar.addEventListener('click', async () => {
+    marcar.disabled = true;
+    try {
+      await store.marcarNotificacionesLeidas(noLeidas.map(item => item.id));
+      await actualizar();
+    } catch (error) {
+      mostrarError(error);
+      marcar.disabled = !noLeidas.length;
+    }
+  });
+  return async demo => {
+    const notificaciones = await store.listarNotificaciones(demo);
+    noLeidas = notificaciones.filter(item => !item.leida);
+    contador.textContent = noLeidas.length;
+    contador.setAttribute('aria-label', `${noLeidas.length} sin leer`);
+    marcar.disabled = !noLeidas.length;
+    const filas = notificaciones.map(item => {
+      const fila = elemento('li', undefined, 'list-group-item');
+      fila.append(
+        elemento('span', item.mensaje, item.leida ? '' : 'fw-semibold'),
+        elemento('small', fechaHoraVisible(item.fecha), 'd-block text-body-secondary')
+      );
+      return fila;
+    });
+    if (!filas.length) filas.push(elemento('li', 'Sin notificaciones.', 'list-group-item'));
+    lista.replaceChildren(...filas);
+    panel.hidden = false;
+  };
+}
+
 async function prepararVista() {
   const usuario = await exigirRol(document.body.dataset.rol);
   if (!usuario) return;
@@ -95,6 +145,8 @@ async function prepararVista() {
     ? equipos.filter(equipo => equipo.servicio === usuario.servicio)
     : equipos;
   let ordenes;
+  const servicio = usuario.rol === 'servicio' ? prepararServicio(visibles, actualizar) : null;
+  const notificaciones = prepararNotificaciones(actualizar);
 
   function renderizar() {
     const texto = buscar.value.trim().toLocaleLowerCase('es-CL');
@@ -105,7 +157,7 @@ async function prepararVista() {
     });
     const tarjetas = coincidencias.map(equipo => {
       const delEquipo = ordenes.filter(ot => ot.idActivo === equipo.idActivo);
-      return tarjeta(equipo, delEquipo, usuario.rol);
+      return tarjeta(equipo, delEquipo, usuario.rol, servicio?.reportar);
     });
     lista.replaceChildren(...tarjetas);
     estadoLista.textContent = coincidencias.length
@@ -118,6 +170,8 @@ async function prepararVista() {
     ordenes = demo.ordenes.map(ot => ({ ...ot, esPropia: ot.responsableId === usuario.id }))
       .sort((a, b) => b.fechaApertura.localeCompare(a.fechaApertura));
     renderizar();
+    servicio?.renderizarSolicitudes(ordenes, usuario);
+    await notificaciones?.(demo);
   }
 
   await actualizar();

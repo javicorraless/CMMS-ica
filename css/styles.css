@@ -43,3 +43,16 @@ body {
   gap: .25rem .75rem;
   overflow-wrap: anywhere;
 }
+
+.reporte {
+  width: min(32rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  padding: 1.25rem;
+  border: 1px solid #d2dfde;
+  color: inherit;
+}
+
+.reporte::backdrop { background: rgb(0 25 22 / 55%); }
+#opciones-falla .btn { min-height: 44px; display: grid; place-items: center; }
+[aria-pressed="true"] { background: #146356; color: white; }
+summary.btn { min-height: 44px; }

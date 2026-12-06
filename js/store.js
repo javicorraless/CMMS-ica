@@ -157,23 +157,98 @@ const store = (() => {
     sessionStorage.removeItem(claveSesion);
   }
 
-  async function obtenerDemo() {
-    const { equipos } = await obtenerInventario();
-    // La base local se genera una vez y cada pestaña lee la versión vigente.
-    let base = localStorage.getItem(claveDemo);
+  function leerDemo(equipos) {
+    const base = localStorage.getItem(claveDemo);
     if (!base) {
-      base = JSON.stringify(crearDemo(equipos));
-      localStorage.setItem(claveDemo, base);
+      const demo = crearDemo(equipos);
+      guardarDemo(demo);
+      return demo;
     }
     const demo = JSON.parse(base);
-    const ids = new Set(equipos.map(equipo => equipo.idActivo));
-    demo.ordenes = demo.ordenes.filter(ot => ids.has(ot.idActivo));
+    const folioMayor = demo.ordenes.reduce((mayor, ot) => Math.max(mayor, Number(ot.folio.slice(3))), 12);
+    demo.siguienteFolio = Math.max(demo.siguienteFolio ?? 1, folioMayor + 1);
+    demo.notificacionesLeidas ??= {};
+    // Corrige las OT precargadas de la Fase 1, incluidas las copias locales existentes.
+    for (const ot of demo.ordenes) {
+      if (!ot.id.startsWith('demo-')) continue;
+      const correccion = fallasDemoCorregidas[ot.idActivo];
+      if (!correccion || ot.falla !== correccion[0]) continue;
+      ot.falla = correccion[1];
+      if (ot.informe?.diagnostico === correccion[0]) ot.informe.diagnostico = correccion[1];
+    }
     return demo;
+  }
+
+  function guardarDemo(demo) {
+    localStorage.setItem(claveDemo, JSON.stringify(demo));
+  }
+
+  async function escribirEnSerie(operacion) {
+    if (!navigator.locks) throw new Error('Usa un navegador actualizado en localhost o HTTPS para guardar los datos.');
+    return navigator.locks.request(claveDemo, operacion);
+  }
+
+  function filtrarInventario(demo, equipos) {
+    const ids = new Set(equipos.map(equipo => equipo.idActivo));
+    return demo.ordenes.filter(ot => ids.has(ot.idActivo));
+  }
+
+  async function obtenerDemo() {
+    const { equipos } = await obtenerInventario();
+    const demo = localStorage.getItem(claveDemo)
+      ? leerDemo(equipos)
+      : await escribirEnSerie(() => leerDemo(equipos));
+    return { ...demo, ordenes: filtrarInventario(demo, equipos) };
   }
 
   async function restablecerDemo() {
     const { equipos } = await obtenerInventario();
-    localStorage.setItem(claveDemo, JSON.stringify(crearDemo(equipos)));
+    await escribirEnSerie(() => {
+      const anterior = leerDemo(equipos);
+      const demo = crearDemo(equipos);
+      demo.siguienteFolio = anterior.siguienteFolio;
+      guardarDemo(demo);
+    });
+  }
+
+  async function abrirOT({ idActivo, falla, comentario }) {
+    const { equipos } = await obtenerInventario();
+    const equipo = equipos.find(item => item.idActivo === idActivo);
+    return escribirEnSerie(async () => {
+      const usuario = await obtenerSesion();
+      const demo = leerDemo(equipos);
+      const ot = workflow.abrir({
+        equipo, usuario, ordenes: demo.ordenes, numero: demo.siguienteFolio, falla, comentario
+      });
+      demo.ordenes.push(ot);
+      demo.siguienteFolio++;
+      guardarDemo(demo);
+      return ot;
+    });
+  }
+
+  async function listarNotificaciones(demo) {
+    const usuario = await obtenerSesion();
+    if (!usuario) return [];
+    const leidas = new Set(demo.notificacionesLeidas[usuario.id]);
+    return workflow.notificaciones(demo.ordenes, usuario)
+      .map(notificacion => ({ ...notificacion, leida: leidas.has(notificacion.id) }));
+  }
+
+  async function marcarNotificacionesLeidas(ids) {
+    const { equipos } = await obtenerInventario();
+    await escribirEnSerie(async () => {
+      const usuario = await obtenerSesion();
+      if (!usuario) return;
+      const demo = leerDemo(equipos);
+      const visibles = workflow.notificaciones(filtrarInventario(demo, equipos), usuario);
+      const marcadas = new Set(demo.notificacionesLeidas[usuario.id]);
+      for (const notificacion of visibles) {
+        if (ids.includes(notificacion.id)) marcadas.add(notificacion.id);
+      }
+      demo.notificacionesLeidas[usuario.id] = [...marcadas];
+      guardarDemo(demo);
+    });
   }
 
   async function obtenerAdjunto(id) {
@@ -193,6 +268,7 @@ const store = (() => {
 
   return {
     obtenerInventario, listarUsuarios, iniciarSesion, obtenerSesion, cerrarSesion,
-    obtenerDemo, obtenerAdjunto, restablecerDemo, alCambiarDatos
+    obtenerDemo, obtenerAdjunto, restablecerDemo, abrirOT, listarNotificaciones,
+    marcarNotificacionesLeidas, alCambiarDatos
   };
 })();

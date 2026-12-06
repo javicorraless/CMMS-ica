@@ -134,7 +134,7 @@ Además:
 
 La página toma la familia desde la columna `familia` del inventario y muestra solo las fallas que le corresponden. El servicio no tiene que seleccionar la familia.
 
-Propuesta para las familias del inventario, **pendiente de aprobación del autor**:
+Listas aprobadas para las familias del inventario:
 
 | Familia (nombre exacto en el Excel) | Fallas frecuentes |
 |---|---|
@@ -590,7 +590,7 @@ config/
   *Listo cuando:* tiene las tres hojas, al menos 8 equipos, entre ellos un colonoscopio, y un repuesto compatible con él.
 - [x] **Fase 1 – Base:** lectura del Excel, datos de demostración, inicio de sesión y control de rol.
   *Listo cuando:* cada usuario llega a su vista y se ven los equipos del Excel.
-- [ ] **Fase 2 – Apertura de OT:** vista del servicio, "Mis solicitudes", historial con fecha y hora, y notificaciones.
+- [x] **Fase 2 – Apertura de OT:** vista del servicio, "Mis solicitudes", historial con fecha y hora, y notificaciones.
   *Listo cuando:* cada equipo muestra las fallas de su familia, se abre una OT en 3 clics, con hora de apertura, el equipo queda como "No usar" y no se puede duplicar.
 - [ ] **Fase 3 – Asignación:** tabla de OT, ficha del activo, prioridad, disponibilidad y carga de técnicos, y responsable.
   *Listo cuando:* la jefatura ve la carga de cada técnico, asigna una OT, la carga se actualiza y queda en el historial.

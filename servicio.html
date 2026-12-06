@@ -9,8 +9,11 @@
   <link rel="stylesheet" href="css/styles.css">
   <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script defer src="js/seed.js"></script>
+  <script defer src="js/fallas.js"></script>
+  <script defer src="js/workflow.js"></script>
   <script defer src="js/store.js"></script>
   <script defer src="js/auth.js"></script>
+  <script defer src="js/servicio.js"></script>
   <script defer src="js/ui.js"></script>
 </head>
 <body data-rol="servicio">
@@ -25,10 +28,47 @@
     <h1 class="mb-2">Equipos del servicio</h1>
     <p class="text-body-secondary">Modo de demostración</p>
     <p id="error" class="alert alert-danger" role="alert" hidden></p>
-    <label for="buscar" class="form-label">Buscar equipos</label>
-    <input id="buscar" type="search" class="form-control buscador" disabled>
-    <p id="estado-lista" role="status" class="mt-3 text-body-secondary">Cargando inventario…</p>
-    <div id="equipos" class="equipos"></div>
+    <details id="notificaciones" class="mb-4" hidden>
+      <summary class="btn btn-outline-secondary">
+        <i class="bi bi-bell" aria-hidden="true"></i> Notificaciones
+        <span data-contador class="badge text-bg-secondary"></span>
+      </summary>
+      <button type="button" data-leidas class="btn btn-outline-secondary mt-2">Marcar como leídas</button>
+      <ul data-notificaciones class="list-group mt-2"></ul>
+    </details>
+    <div class="d-flex flex-wrap gap-2 mb-4" role="group" aria-label="Vista del servicio">
+      <button type="button" id="ver-equipos" class="btn btn-outline-primary" aria-pressed="true" aria-controls="vista-equipos">Equipos</button>
+      <button type="button" id="ver-solicitudes" class="btn btn-outline-primary" aria-pressed="false" aria-controls="vista-solicitudes">Mis solicitudes</button>
+    </div>
+    <p id="resultado-reporte" role="status" tabindex="-1"></p>
+    <section id="vista-equipos" aria-label="Equipos">
+      <label for="buscar" class="form-label">Buscar equipos</label>
+      <input id="buscar" type="search" class="form-control buscador" disabled>
+      <p id="estado-lista" role="status" class="mt-3 text-body-secondary">Cargando inventario…</p>
+      <div id="equipos" class="equipos"></div>
+    </section>
+    <section id="vista-solicitudes" aria-labelledby="titulo-solicitudes" hidden>
+      <h2 id="titulo-solicitudes" class="h4">Mis solicitudes</h2>
+      <p id="sin-solicitudes" hidden>No tienes solicitudes registradas.</p>
+      <div id="solicitudes" class="equipos"></div>
+    </section>
+    <dialog id="reporte" class="reporte rounded-3" aria-labelledby="titulo-reporte">
+      <form id="form-reporte">
+        <h2 id="titulo-reporte" class="h4">Reportar falla</h2>
+        <p id="equipo-reporte"></p>
+        <fieldset>
+          <legend class="h6">Selecciona la falla</legend>
+          <div id="opciones-falla" class="d-grid gap-2"></div>
+        </fieldset>
+        <label id="etiqueta-comentario" for="comentario-falla" class="form-label mt-3">Comentario (opcional)</label>
+        <textarea id="comentario-falla" class="form-control" rows="2"></textarea>
+        <p id="error-reporte" class="alert alert-danger mt-3 mb-0" role="alert" hidden></p>
+        <div class="d-flex flex-wrap justify-content-end gap-2 mt-3">
+          <button id="cancelar-reporte" type="button" class="btn btn-outline-secondary">Cancelar</button>
+          <button id="enviar-reporte" type="submit" class="btn btn-primary" disabled>Enviar</button>
+        </div>
+      </form>
+    </dialog>
   </main>
 </body>
 </html>

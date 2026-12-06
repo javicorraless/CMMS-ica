@@ -9,19 +9,26 @@ const usuariosDemo = [
     especialidad: 'Equipos biomédicos', disponibilidad: 'Disponible', motivoAusencia: null }
 ];
 
+const fallasDemoCorregidas = {
+  'ENDO-004': ['Interferencia en la imagen', 'Color alterado o interferencia'],
+  'ENDO-006': ['Imagen borrosa', 'Imagen borrosa o con manchas'],
+  'ENDO-010': ['Canal de aspiración obstruido', 'Canal de aire, agua o aspiración obstruido'],
+  'ENDO-011': ['Imagen con manchas', 'Imagen borrosa o con manchas']
+};
+
 function crearDemo(equipos) {
   const casos = [
     ['ENDO-001', 'No enciende', null, [0], 1],
     ['ENDO-002', 'Sin imagen', 'tecnico1', [0, 1], 3],
     ['ENDO-003', 'Falla de luz', 'tecnico1', [0, 1, 3], 8],
-    ['ENDO-004', 'Interferencia en la imagen', 'tecnico2', [0, 1, 3, 5], 30],
+    ['ENDO-004', fallasDemoCorregidas['ENDO-004'][1], 'tecnico2', [0, 1, 3, 5], 30],
     ['ENDO-005', 'Mensaje de error', 'tecnico1', [0, 1, 2, 5], 7],
-    ['ENDO-006', 'Imagen borrosa', 'tecnico1', [0, 1, 2, 4, 6], 9],
+    ['ENDO-006', fallasDemoCorregidas['ENDO-006'][1], 'tecnico1', [0, 1, 2, 4, 6], 9],
     ['ENDO-007', 'Sin imagen', 'tecnico2', [0, 1, 2, 5, 8], 12],
     ['ENDO-008', 'Angulación defectuosa', 'tecnico1', [0, 1, 3, 4, 26, 30], 96, 'Repuesto'],
     ['ENDO-009', 'Fuga en prueba de estanqueidad', 'tecnico2', [0, 2, 4, 8, 12, 15], 120],
-    ['ENDO-010', 'Canal de aspiración obstruido', 'tecnico1', [0, 1, 2, 6, 8, 14], 144],
-    ['ENDO-011', 'Imagen con manchas', 'tecnico2', [0, 1, 2, 3, 4, 6], 168],
+    ['ENDO-010', fallasDemoCorregidas['ENDO-010'][1], 'tecnico1', [0, 1, 2, 6, 8, 14], 144],
+    ['ENDO-011', fallasDemoCorregidas['ENDO-011'][1], 'tecnico2', [0, 1, 2, 3, 4, 6], 168],
     ['ENDO-012', 'Tubo de inserción dañado', null, [0, 1], 18]
   ];
   const ahora = Date.now();
@@ -103,7 +110,7 @@ function crearDemo(equipos) {
       liberaciones, recepciones, fechaCierre: cierre === undefined ? null : fechaEn(cierre)
     }];
   });
-  return { ordenes };
+  return { ordenes, siguienteFolio: casos.length + 1, notificacionesLeidas: {} };
 }
 
 function imagenDemo(lineas) {
