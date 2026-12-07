@@ -604,7 +604,3 @@ config/
 7. Como `endoscopia`, abrir **"Por recepcionar"**, registrar nombre y cargo, marcar **Conforme** y firmar. La OT se cierra y el equipo aparece **"Disponible para uso clínico"**.
 8. Como `jefe`, mostrar los tiempos por etapa, el descuento de repuestos y, si está disponible, el dashboard.
 9. Mostrar en GitHub la carpeta de la OT en `OT's cerradas` y consultarla desde otro navegador, sin clave.
-
----
-
-**Autor:** `<nombre>` · **Asignatura:** Ingeniería Clínica Aplicada · **Año:** 2026
