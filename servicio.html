@@ -6,7 +6,7 @@
   <title>Equipos del servicio | CMMS San Gabriel</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/styles.css?v=4">
   <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script defer src="js/seed.js"></script>
   <script defer src="js/fallas.js"></script>
@@ -27,17 +27,21 @@
     <p id="sesion" class="text-body-secondary mb-1"></p>
     <h1 class="mb-2">Equipos del servicio</h1>
     <p id="error" class="alert alert-danger" role="alert" hidden></p>
-    <details id="notificaciones" class="mb-4" hidden>
-      <summary class="btn btn-warning">
-        <i class="bi bi-bell" aria-hidden="true"></i> Notificaciones
-        <span data-contador class="badge text-bg-secondary"></span>
-      </summary>
-      <button type="button" data-leidas class="btn btn-outline-secondary mt-2">Marcar como leídas</button>
-      <ul data-notificaciones class="list-group mt-2"></ul>
-    </details>
-    <div class="d-flex flex-wrap gap-2 mb-4" role="group" aria-label="Vista del servicio">
-      <button type="button" id="ver-equipos" class="btn btn-outline-primary" aria-pressed="true" aria-controls="vista-equipos">Equipos</button>
-      <button type="button" id="ver-solicitudes" class="btn btn-outline-primary" aria-pressed="false" aria-controls="vista-solicitudes">Mis solicitudes</button>
+    <div class="position-relative d-flex flex-wrap align-items-start gap-1 gap-sm-2 mb-4">
+      <div class="d-flex flex-wrap gap-1 gap-sm-2" role="group" aria-label="Vista del servicio">
+        <button type="button" id="ver-equipos" class="btn btn-outline-primary px-2 px-sm-3" aria-pressed="true" aria-controls="vista-equipos">Equipos</button>
+        <button type="button" id="ver-solicitudes" class="btn btn-outline-primary px-2 px-sm-3" aria-pressed="false" aria-controls="vista-solicitudes">Mis solicitudes</button>
+      </div>
+      <details id="notificaciones" class="ms-auto" hidden>
+        <summary class="btn btn-warning px-2 px-sm-3">
+          <i class="bi bi-bell" aria-hidden="true"></i> Notificaciones
+          <span data-contador class="badge text-bg-secondary"></span>
+        </summary>
+        <div class="panel-navegacion position-absolute top-100 end-0 mt-2 card shadow p-3">
+          <button type="button" data-leidas class="btn btn-outline-secondary align-self-start">Marcar como leídas</button>
+          <ul data-notificaciones class="list-group overflow-auto mt-2"></ul>
+        </div>
+      </details>
     </div>
     <p id="resultado-reporte" role="status" tabindex="-1"></p>
     <section id="vista-equipos" aria-label="Equipos">
