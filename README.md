@@ -19,27 +19,13 @@ Digitalizar el ciclo de una OT correctiva:
 
 Liberación y cierre son hitos distintos. Cada etapa se cronometra por separado, para gestionar las demoras y respaldar auditorías.
 
-## 2. Alcance
-
-El sistema sigue un modelo funcional mínimo articulado en torno al **identificador único de activo** (`id_activo`).
-
-| Módulo | Contenido | Estado |
-|---|---|---|
-| Inventario | ID único, familia, marca y modelo, serie, servicio asignado, estado, criticidad, datos de compra | Incluido |
-| Órdenes de trabajo | Solicitante y activo, falla, prioridad, responsable, apertura y cierre, tareas y repuestos, resultado, evidencia (mediciones, certificado de calibración y firmas) | Incluido |
-| Repuestos | Identificación, compatibilidad, existencias, movimientos | Incluido |
-| Contratos | Proveedor, cobertura, exclusiones, vencimientos, SLA | Incluido |
-| Mantenimiento preventivo | Pauta, frecuencia, vencimiento, ejecución | **Fuera de alcance** |
-
-También quedan fuera: otros servicios clínicos, compras, edición de las hojas de Excel desde la página, correos reales, seguridad, servidor propio y actualización instantánea entre dispositivos.
-
-## 3. Tecnología
+## 2. Tecnología
 
 - HTML5, CSS y **JavaScript puro** (sin frameworks ni proceso de compilación).
 - **Bootstrap 5** y Bootstrap Icons desde CDN.
 - **SheetJS** desde CDN, para leer el Excel.
 - Datos maestros en `data/inventario.xlsx`; usuarios y OT de demostración en `js/seed.js`.
-- Historial de OT en el propio repositorio (rama `datos`), mediante la **API REST de GitHub** (sección 10.4).
+- Historial de OT en el propio repositorio (rama `datos`), mediante la **API REST de GitHub** (sección 9.4).
 - Borradores y modo sin conexión en `localStorage` e `IndexedDB`.
 - Sesión en `sessionStorage`, para abrir un rol distinto en cada pestaña.
 - Publicación en **GitHub Pages**, que solo sirve sitios estáticos (no ejecuta PHP).
@@ -62,7 +48,7 @@ La página lee el Excel y no lo modifica. Para escribir en la rama `datos` hay q
 
 La pantalla indica siempre el modo activo. **"Restablecer datos de demostración"** borra solo los datos locales, nunca los archivos del repositorio.
 
-## 4. Roles y usuarios de prueba
+## 3. Roles y usuarios de prueba
 
 | Usuario | Contraseña | Rol | Unidad / especialidad |
 |---|---|---|---|
@@ -88,15 +74,15 @@ La pantalla de inicio muestra estos usuarios para facilitar la evaluación.
 | Aprobación, firma y liberación | Jefatura | Revisa la documentación y firma |
 | Recepción conforme y cierre | Servicio clínico | Confirma que recibe el equipo y firma |
 
-## 5. Vistas y requisitos
+## 4. Vistas y requisitos
 
-### 5.1 Inicio de sesión
+### 4.1 Inicio de sesión
 - Formulario de usuario y contraseña, con mensaje de error si no coinciden.
 - Redirige según el rol. Cada vista revisa el rol y, si no corresponde, vuelve al inicio.
 - Botón para cerrar sesión en todas las vistas.
 - Botón **"Restablecer datos de demostración"** en la pantalla de inicio.
 
-### 5.2 Qué datos ve cada vista
+### 4.2 Qué datos ve cada vista
 
 | Dato | Servicio clínico | Jefatura UIC | Técnico |
 |---|:---:|:---:|:---:|
@@ -111,10 +97,10 @@ La pantalla de inicio muestra estos usuarios para facilitar la evaluación.
 | Contrato | — | ✔ Completo | Proveedor, cobertura, exclusiones y vigencia |
 | Datos de compra y costos | — | ✔ | — |
 
-### 5.3 Servicio clínico: Centro de Endoscopía (máxima simplicidad)
+### 4.3 Servicio clínico: Centro de Endoscopía (máxima simplicidad)
 Meta: **abrir una OT en 3 clics, sin necesidad de escribir** (salvo si la falla es "Otra").
 
-1. Ver los equipos de su servicio, en tarjetas que muestran **solo nombre común, marca, modelo y N° de serie**, más el aviso de disponibilidad (sección 6). Incluye buscador.
+1. Ver los equipos de su servicio, en tarjetas que muestran **solo nombre común, marca, modelo y N° de serie**, más el aviso de disponibilidad (sección 5). Incluye buscador.
 2. Pulsar **"Reportar falla"** en el equipo.
 3. Elegir con un botón una de las **fallas frecuentes de la familia de ese equipo** (ver más abajo).
 4. Pulsar **Enviar**.
@@ -124,7 +110,7 @@ Además:
 - El servicio **no decide si el equipo puede seguir usándose**. Al enviar, ve **"No usar: pendiente de evaluación"**.
 - Si el equipo ya tiene una OT activa, se muestra su estado y no se permite duplicarla.
 - Pestaña **"Mis solicitudes"** con estado, fecha de apertura, plazo e historial resumido.
-- Pestaña **"Por recepcionar"**, con contador, para dar la recepción conforme (sección 8.3).
+- Pestaña **"Por recepcionar"**, con contador, para dar la recepción conforme (sección 7.3).
 - Campana de **notificaciones** con contador de no leídas.
 - Botón **"Actualizar"** en las tres vistas para traer los cambios del repositorio.
 
@@ -157,34 +143,34 @@ Listas aprobadas para las familias del inventario:
 - Las listas se guardan en `js/fallas.js`, asociadas al nombre exacto de la familia, para modificarlas sin tocar las vistas.
 - La OT guarda el texto de la falla elegida, aunque la lista cambie después.
 
-### 5.4 Jefatura de la UIC
+### 4.4 Jefatura de la UIC
 - **Panel:** OT por estado, OT activas de prioridad Alta, OT atrasadas, OT por aprobar, OT por recepcionar, equipos no disponibles, contratos por vencer y repuestos bajo el stock mínimo.
-- **Dashboard de tiempos e indicadores** (sección 9.3).
+- **Dashboard de tiempos e indicadores** (sección 8.3).
 - **OT:** tabla con filtros por estado, prioridad, familia, plazo y responsable.
 - **Detalle de OT:** ficha del activo, historial, informe, contrato y línea de tiempo con la duración de cada etapa.
 - **Definir la condición de uso** de un equipo con OT *Abierta* o *Asignada*: autorizar **uso con precaución** (con justificación e indicaciones para el servicio) o declararlo **fuera de servicio**.
-- Asignar o reasignar responsable, viendo la disponibilidad y carga de cada técnico (sección 5.8).
-- **Técnicos:** disponibilidad y carga de trabajo (sección 5.8).
+- Asignar o reasignar responsable, viendo la disponibilidad y carga de cada técnico (sección 4.8).
+- **Técnicos:** disponibilidad y carga de trabajo (sección 4.8).
 - Cambiar la prioridad de una OT con justificación obligatoria; por ejemplo, un equipo de criticidad Baja que es el único de su tipo. El detalle muestra cuántas unidades con el mismo nombre hay en el servicio. La criticidad del inventario no cambia.
 - Poner en espera, reanudar o anular una OT.
-- **Aprobar, firmar y liberar** el equipo, o **devolver** la OT al técnico con un comentario (sección 8.2).
-- La jefatura solo ve los equipos con una OT activa (cualquier estado excepto *Cerrada* y *Anulada*). No hay un listado del inventario completo. La ficha del activo (sección 5.6) se abre desde la OT. Las OT cerradas y anuladas se consultan en la pestaña **"Historial"**.
-- **Contratos:** módulo de la sección 5.7.
+- **Aprobar, firmar y liberar** el equipo, o **devolver** la OT al técnico con un comentario (sección 7.2).
+- La jefatura solo ve los equipos con una OT activa (cualquier estado excepto *Cerrada* y *Anulada*). No hay un listado del inventario completo. La ficha del activo (sección 4.6) se abre desde la OT. Las OT cerradas y anuladas se consultan en la pestaña **"Historial"**.
+- **Contratos:** módulo de la sección 4.7.
 - **Repuestos:** catálogo, existencias, movimientos y registro de entradas.
 - Enviar notificaciones manuales al Centro de Endoscopía, asociadas a una OT.
 - Al asignar una OT de un activo en garantía o con contrato vigente, mostrar el aviso **"Evaluar gestión con el proveedor"**.
 
 La jefatura **no abre OT ni da la recepción conforme**.
 
-### 5.5 Técnico
+### 4.5 Técnico
 - Lista de **sus OT asignadas**, ordenadas por prioridad y plazo, con aviso en las atrasadas.
-- Al abrir una OT: datos del activo según la sección 5.2, avisos de garantía y contrato, falla reportada e historial.
+- Al abrir una OT: datos del activo según la sección 4.2, avisos de garantía y contrato, falla reportada e historial.
 - Botones **Iniciar**, **Poner en espera** (con tipo de motivo y comentario) y **Reanudar**.
 - Consultar proveedor, cobertura, exclusiones y vigencia del contrato como doble verificación, y confirmarlo en el informe.
-- Informe (sección 8) con **guardar borrador** y **enviar a aprobación**.
+- Informe (sección 7) con **guardar borrador** y **enviar a aprobación**.
 - Después de enviarlo, el informe no se puede editar, salvo devolución.
 
-### 5.6 Ficha del activo (jefatura)
+### 4.6 Ficha del activo (jefatura)
 
 | Bloque | Contenido |
 |---|---|
@@ -204,12 +190,12 @@ Cálculos:
 - **Costo de mantenimiento acumulado:** suma del costo total de los informes de OT cerradas en el sistema.
 - Un dato vacío se muestra como "Sin información".
 
-### 5.7 Contratos (jefatura)
+### 4.7 Contratos (jefatura)
 - Lista con proveedor, contacto, cobertura, exclusiones, inicio, vencimiento, SLA y activos cubiertos.
 - Situación: **Vigente**, **Por vencer** (90 días o menos) o **Vencido**. Antes del inicio: **No iniciado**.
 - El detalle de la OT muestra el contrato del activo y los plazos que compromete su SLA desde la apertura. Son informativos y no reemplazan los plazos internos.
 
-### 5.8 Técnicos: disponibilidad y carga de trabajo (jefatura)
+### 4.8 Técnicos: disponibilidad y carga de trabajo (jefatura)
 
 | Dato por técnico | Detalle |
 |---|---|
@@ -224,7 +210,7 @@ Cálculos:
 - No se puede asignar a un técnico ausente.
 - Marcar ausente a un técnico con OT activas muestra un aviso para reasignarlas.
 
-## 6. Flujo de una OT
+## 5. Flujo de una OT
 
 ```mermaid
 stateDiagram-v2
@@ -275,7 +261,7 @@ Reglas:
 - **Liberación (jefatura):** autoriza llevar el equipo a la unidad. Nada se libera sin su validación y firma.
 - **Recepción conforme (servicio):** confirma la entrega, cierra la OT y deja disponible el equipo operativo.
 
-## 7. Prioridad y plazos
+## 6. Prioridad y plazos
 
 La prioridad inicial de la OT es la **criticidad del activo en el inventario**. La jefatura puede modificarla con una justificación, que queda en el historial junto con la prioridad anterior.
 
@@ -291,9 +277,9 @@ Los plazos son valores propuestos para la demostración; ajustar según la pauta
 - Las fechas límite se guardan en la OT; si cambia la prioridad, se recalculan desde la apertura.
 - Una OT activa se muestra como **En plazo** o **Atrasada** según su plazo de cierre.
 
-## 8. Informe, liberación y cierre
+## 7. Informe, liberación y cierre
 
-### 8.1 Informe de mantenimiento correctivo (técnico)
+### 7.1 Informe de mantenimiento correctivo (técnico)
 
 | Sección | Campos | Obligatorio |
 |---|---|:---:|
@@ -320,7 +306,7 @@ Validaciones antes de enviar:
 - Adjuntos en JPG, PNG o PDF, de hasta 2 MB cada uno.
 - No se pueden usar más repuestos que las existencias; si faltan, la OT se deja en espera.
 
-### 8.2 Aprobación, firma y liberación (jefatura)
+### 7.2 Aprobación, firma y liberación (jefatura)
 
 1. La jefatura ve el informe, los adjuntos y una **lista de verificación documental** con lo completo y lo pendiente.
 2. Si algo falta o está mal, **devuelve** la OT con un comentario.
@@ -330,7 +316,7 @@ Validaciones antes de enviar:
 
 Sin firma y documentación completa no se puede liberar.
 
-### 8.3 Recepción conforme y cierre (servicio clínico)
+### 7.3 Recepción conforme y cierre (servicio clínico)
 
 1. En **"Por recepcionar"** ve el equipo (nombre, marca, modelo y serie), la falla reportada, el resultado, el veredicto, las observaciones y quién lo liberó y cuándo. No ve costos.
 2. Registra **nombre y cargo** de quien recibe.
@@ -342,9 +328,9 @@ Sin firma y documentación completa no se puede liberar.
 - Las liberaciones y recepciones anteriores se conservan para auditoría.
 - Una OT cerrada no se edita. Puede imprimirse o guardarse como PDF con su historial, tiempos por etapa y ambas firmas.
 
-## 9. Tiempos, indicadores y dashboard
+## 8. Tiempos, indicadores y dashboard
 
-### 9.1 Tiempos por etapa
+### 8.1 Tiempos por etapa
 
 El sistema los calcula con las fechas del historial; nadie los digita.
 
@@ -365,7 +351,7 @@ Hitos para auditoría, cada uno con fecha, hora y responsable: **apertura** (ser
 - Las anotaciones que no cambian el estado (reasignación o cambio de prioridad) no cortan una etapa.
 - Se muestran en días, horas y minutos.
 
-### 9.2 Indicadores
+### 8.2 Indicadores
 
 La **liberación vigente** es la firma de una OT *Por recepcionar* o *Cerrada*.
 
@@ -387,7 +373,7 @@ La **liberación vigente** es la firma de una OT *Por recepcionar* o *Cerrada*.
 
 Los cumplimientos se muestran en total y por prioridad, sin contar las OT anuladas. Si no hay casos, se muestra "Sin datos".
 
-### 9.3 Dashboard de la jefatura (deseable, si el tiempo alcanza)
+### 8.3 Dashboard de la jefatura (deseable, si el tiempo alcanza)
 
 1. **Resumen:** backlog, OT atrasadas, tiempo total promedio, MTTR y cumplimiento de liberación y de cierre.
 2. **¿Dónde se demoran las OT?** Promedio de las seis etapas en OT cerradas, en barras, destacando la mayor.
@@ -397,9 +383,9 @@ Los cumplimientos se muestran en total y por prioridad, sin contar las OT anulad
 
 Filtros por prioridad y familia. Las barras se construyen con componentes de Bootstrap.
 
-## 10. Datos
+## 9. Datos
 
-### 10.1 Excel (`data/inventario.xlsx`)
+### 9.1 Excel (`data/inventario.xlsx`)
 
 Lo prepara el autor del proyecto, con tres hojas. Los encabezados van en la fila 1, escritos exactamente así. Las fechas pueden ingresarse como fecha de Excel o texto `dd-mm-aaaa`; los montos, en pesos chilenos y solo con números.
 
@@ -461,7 +447,7 @@ Lo prepara el autor del proyecto, con tres hojas. Los encabezados van en la fila
 
 **Actualizar:** reemplazar el archivo en el repositorio, esperar la nueva publicación y recargar. No cambiar el `id_activo` de un equipo con OT.
 
-### 10.2 Modelo de datos
+### 9.2 Modelo de datos
 
 ```js
 usuario      = { id, username, password, nombre, rol, servicio, especialidad,
@@ -495,13 +481,13 @@ notificacion = { id, destinatarioId, otId, mensaje, fecha, leida }
 - Las notificaciones se generan desde el historial de cada OT; solo la marca de leída es local.
 - Fechas guardadas en formato ISO 8601 y mostradas como `dd-mm-aaaa hh:mm`.
 
-### 10.3 Datos de demostración
+### 9.3 Datos de demostración
 
 4 usuarios y al menos 10 OT que cubran todos los estados, con historial, informes y adjuntos simulados coherentes. Incluir al menos 4 cerradas con distintas duraciones por etapa, una fuera de plazo, una devuelta, una con recepción no conforme y esperas por distintos motivos. Sus fechas se calculan respecto del momento en que se generan. Los dos técnicos quedan disponibles y con distinta carga activa. Usan activos que existan en el Excel; si uno ya no está, su OT se omite. El colonoscopio `ENDO-020` debe quedar sin OT activa, para el guion de demostración.
 
 Si la rama `datos` no tiene OT, se muestran localmente; la jefatura conectada puede guardarlas una sola vez en el repositorio.
 
-### 10.4 Historial de OT en el repositorio
+### 9.4 Historial de OT en el repositorio
 
 Cada OT se guarda como archivos en la rama `datos`, separada de la rama `main` que publica la página:
 
@@ -538,7 +524,7 @@ config/
 | Garantía y contrato | En garantía (Sí / No); si es sí, proveedor y vencimiento; contrato asociado | Apertura |
 | Antecedentes | OT correctivas anteriores del equipo (número, fecha, falla y resultado) o "Sin OT anteriores" | Apertura |
 | Responsable | Técnico asignado y fecha | Asignación |
-| Informe | Todos los campos de la sección 8.1 y enlaces a los adjuntos | Informe |
+| Informe | Todos los campos de la sección 7.1 y enlaces a los adjuntos | Informe |
 | Liberación y recepción | Firmas, responsables, fechas y resultado | Liberación y recepción |
 | Trazabilidad | Historial completo y tiempos por etapa | Se completa en cada cambio |
 
@@ -555,7 +541,7 @@ config/
 - **Nunca se escribe en el código ni en un archivo del repositorio.** GitHub revoca los tokens que se publican.
 - Quien tenga la clave puede modificar todo el repositorio: compartirla solo en privado y eliminarla después de la evaluación.
 
-## 11. Estructura del repositorio
+## 10. Estructura del repositorio
 
 ```text
 /
@@ -582,9 +568,9 @@ config/
 └── README.md
 ```
 
-## 12. Plan de desarrollo
+## 11. Plan de desarrollo
 
-- [x] **Fase 0 – Excel:** crear `data/inventario.xlsx` según la sección 10.1.
+- [x] **Fase 0 – Excel:** crear `data/inventario.xlsx` según la sección 9.1.
   *Listo cuando:* tiene las tres hojas, al menos 8 equipos, entre ellos un colonoscopio, y un repuesto compatible con él.
 - [x] **Fase 1 – Base:** lectura del Excel, datos de demostración, inicio de sesión y control de rol.
   *Listo cuando:* cada usuario llega a su vista y se ven los equipos del Excel.
@@ -607,7 +593,7 @@ config/
 - [ ] **Fase 10 – Cierre del proyecto:** diseño adaptable a celular, pruebas y publicación.
   *Listo cuando:* el guion de demostración funciona completo en la página publicada.
 
-## 13. Guion de demostración
+## 12. Guion de demostración
 
 1. Restablecer los datos locales y conectar el navegador con la clave.
 2. Ingresar como `endoscopia` y reportar *"Sin imagen"* en el colonoscopio `ENDO-020` (Olympus CF-HQ190L).
@@ -619,7 +605,7 @@ config/
 8. Como `jefe`, mostrar los tiempos por etapa, el descuento de repuestos y, si está disponible, el dashboard.
 9. Mostrar en GitHub la carpeta de la OT en `OT's cerradas` y consultarla desde otro navegador, sin clave.
 
-## 14. Ejecución y publicación
+## 13. Ejecución y publicación
 
 **Repositorio:** ya está creado y Codex trabaja conectado a él. **Todos los *commit* y *push* los realiza el autor.**
 
@@ -627,7 +613,7 @@ config/
 2. El autor la prueba en su computador y revisa los cambios.
 3. El autor hace *commit* y *push*, y comprueba la página publicada.
 
-Los *commits* que genera la propia página al guardar una OT en la rama `datos` (sección 10.4) son parte de su funcionamiento y no los ejecuta Codex.
+Los *commits* que genera la propia página al guardar una OT en la rama `datos` (sección 9.4) son parte de su funcionamiento y no los ejecuta Codex.
 
 **Local:** en la carpeta del repositorio, ejecutar `python -m http.server` y abrir `http://localhost:8000`. Abrir `index.html` con doble clic no permite leer el Excel. Requiere internet para cargar las librerías.
 
@@ -639,10 +625,10 @@ Los *commits* que genera la propia página al guardar una OT en la rama `datos` 
 
 **Historial de OT:**
 1. Crear en el repositorio la rama `datos`.
-2. En GitHub, ir a *Settings → Developer settings → Personal access tokens → Fine-grained tokens* y crear la clave descrita en la sección 10.4.
+2. En GitHub, ir a *Settings → Developer settings → Personal access tokens → Fine-grained tokens* y crear la clave descrita en la sección 9.4.
 3. En la página, elegir **"Conectar con GitHub"** y pegar la clave.
 
-## 15. Limitaciones y mejoras futuras
+## 14. Limitaciones y mejoras futuras
 
 - Sin seguridad real: usuarios y contraseñas son visibles en el código.
 - La separación de datos por vista es solo visual: el Excel publicado puede descargarse completo.
@@ -651,6 +637,7 @@ Los *commits* que genera la propia página al guardar una OT en la rama `datos` 
 - Los cambios de otros navegadores aparecen al actualizar, no al instante.
 - GitHub limita las consultas sin clave a 60 por hora por dirección IP.
 - Los archivos de las OT son públicos: usar nombres ficticios y **no dibujar firmas reales**.
+- Fuera del sistema: mantenimiento preventivo, otros servicios clínicos, compras, edición del Excel desde la página y correos reales.
 - Futuro: mantenimiento preventivo, otros servicios clínicos y exportación de datos.
 
 ---
