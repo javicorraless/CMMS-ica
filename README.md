@@ -605,18 +605,6 @@ config/
 8. Como `jefe`, mostrar los tiempos por etapa, el descuento de repuestos y, si está disponible, el dashboard.
 9. Mostrar en GitHub la carpeta de la OT en `OT's cerradas` y consultarla desde otro navegador, sin clave.
 
-## 13. Limitaciones y mejoras futuras
-
-- Sin seguridad real: usuarios y contraseñas son visibles en el código.
-- La separación de datos por vista es solo visual: el Excel publicado puede descargarse completo.
-- La firma es una representación gráfica, sin validez legal.
-- Guardar requiere clave e internet; sin clave, los cambios no llegan al repositorio.
-- Los cambios de otros navegadores aparecen al actualizar, no al instante.
-- GitHub limita las consultas sin clave a 60 por hora por dirección IP.
-- Los archivos de las OT son públicos: usar nombres ficticios y **no dibujar firmas reales**.
-- Fuera del sistema: mantenimiento preventivo, otros servicios clínicos, compras, edición del Excel desde la página y correos reales.
-- Futuro: mantenimiento preventivo, otros servicios clínicos y exportación de datos.
-
 ---
 
 **Autor:** `<nombre>` · **Asignatura:** Ingeniería Clínica Aplicada · **Año:** 2026
