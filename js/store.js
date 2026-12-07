@@ -157,25 +157,13 @@ const store = (() => {
     sessionStorage.removeItem(claveSesion);
   }
 
-  function leerDemo(equipos) {
+  function leerDemo() {
     const base = localStorage.getItem(claveDemo);
-    if (!base) {
-      const demo = crearDemo(equipos);
-      guardarDemo(demo);
-      return demo;
-    }
+    if (!base) return { ordenes: [], siguienteFolio: 1, notificacionesLeidas: {} };
     const demo = JSON.parse(base);
-    const folioMayor = demo.ordenes.reduce((mayor, ot) => Math.max(mayor, Number(ot.folio.slice(3))), 12);
+    const folioMayor = demo.ordenes.reduce((mayor, ot) => Math.max(mayor, Number(ot.folio.slice(3))), 0);
     demo.siguienteFolio = Math.max(demo.siguienteFolio ?? 1, folioMayor + 1);
     demo.notificacionesLeidas ??= {};
-    // Corrige las OT precargadas de la Fase 1, incluidas las copias locales existentes.
-    for (const ot of demo.ordenes) {
-      if (!ot.id.startsWith('demo-')) continue;
-      const correccion = fallasDemoCorregidas[ot.idActivo];
-      if (!correccion || ot.falla !== correccion[0]) continue;
-      ot.falla = correccion[1];
-      if (ot.informe?.diagnostico === correccion[0]) ot.informe.diagnostico = correccion[1];
-    }
     return demo;
   }
 
@@ -188,26 +176,29 @@ const store = (() => {
     return navigator.locks.request(claveDemo, operacion);
   }
 
+  function esOTManual(ot) {
+    return !ot.id.startsWith('demo-');
+  }
+
   function filtrarInventario(demo, equipos) {
     const ids = new Set(equipos.map(equipo => equipo.idActivo));
-    return demo.ordenes.filter(ot => ids.has(ot.idActivo));
+    return demo.ordenes.filter(ot => esOTManual(ot) && ids.has(ot.idActivo));
   }
 
   async function obtenerDemo() {
     const { equipos } = await obtenerInventario();
-    const demo = localStorage.getItem(claveDemo)
-      ? leerDemo(equipos)
-      : await escribirEnSerie(() => leerDemo(equipos));
+    const demo = leerDemo();
     return { ...demo, ordenes: filtrarInventario(demo, equipos) };
   }
 
   async function restablecerDemo() {
-    const { equipos } = await obtenerInventario();
     await escribirEnSerie(() => {
-      const anterior = leerDemo(equipos);
-      const demo = crearDemo(equipos);
-      demo.siguienteFolio = anterior.siguienteFolio;
-      guardarDemo(demo);
+      const anterior = leerDemo();
+      guardarDemo({
+        ordenes: anterior.ordenes.filter(ot => !esOTManual(ot)),
+        siguienteFolio: anterior.siguienteFolio,
+        notificacionesLeidas: {}
+      });
     });
   }
 
@@ -216,9 +207,9 @@ const store = (() => {
     const equipo = equipos.find(item => item.idActivo === idActivo);
     return escribirEnSerie(async () => {
       const usuario = await obtenerSesion();
-      const demo = leerDemo(equipos);
+      const demo = leerDemo();
       const ot = workflow.abrir({
-        equipo, usuario, ordenes: demo.ordenes, numero: demo.siguienteFolio, falla, comentario
+        equipo, usuario, ordenes: filtrarInventario(demo, equipos), numero: demo.siguienteFolio, falla, comentario
       });
       demo.ordenes.push(ot);
       demo.siguienteFolio++;
@@ -246,10 +237,12 @@ const store = (() => {
     return escribirEnSerie(async () => {
       const usuario = await obtenerSesion();
       if (usuario?.rol !== 'jefe') throw new Error('Solo la jefatura puede modificar una OT.');
-      const demo = leerDemo(equipos);
+      const demo = leerDemo();
       const indice = demo.ordenes.findIndex(orden => orden.id === id);
       const ot = demo.ordenes[indice];
-      if (!ot || !equipos.some(equipo => equipo.idActivo === ot.idActivo)) throw new Error('No se encontró la OT.');
+      if (!ot || !esOTManual(ot) || !equipos.some(equipo => equipo.idActivo === ot.idActivo)) {
+        throw new Error('No se encontró la OT.');
+      }
       const ultimoPaso = ot.historial.at(-1);
       if (historialVisto.longitud !== ot.historial.length || historialVisto.fecha !== ultimoPaso?.fecha) {
         throw new Error('La OT cambió en otra pestaña. Cierra el formulario y revisa el detalle antes de guardar.');
@@ -262,10 +255,10 @@ const store = (() => {
   }
 
   async function actualizarDisponibilidad(id, { disponibilidad, motivoAusencia }) {
-    const { equipos } = await obtenerInventario();
+    await obtenerInventario();
     await escribirEnSerie(async () => {
       const usuario = await obtenerSesion();
-      const demo = leerDemo(equipos);
+      const demo = leerDemo();
       const tecnico = listarTecnicos(demo).find(item => item.id === id);
       const cambio = workflow.validarDisponibilidad(usuario, tecnico, disponibilidad, motivoAusencia);
       demo.disponibilidadTecnicos ??= {};
@@ -287,7 +280,7 @@ const store = (() => {
     await escribirEnSerie(async () => {
       const usuario = await obtenerSesion();
       if (!usuario) return;
-      const demo = leerDemo(equipos);
+      const demo = leerDemo();
       const visibles = workflow.notificaciones(filtrarInventario(demo, equipos), usuario);
       const marcadas = new Set(demo.notificacionesLeidas[usuario.id]);
       for (const notificacion of visibles) {

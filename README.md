@@ -25,7 +25,7 @@ Liberación y cierre son hitos distintos. Cada etapa se cronometra por separado,
 - **Bootstrap 5** y Bootstrap Icons desde CDN.
 - **SheetJS** desde CDN, para leer el Excel.
 - **jsPDF** desde CDN, para generar la ficha en PDF de cada OT.
-- Datos maestros en `data/inventario.xlsx`; usuarios y OT de demostración en `js/seed.js`.
+- Datos maestros en `data/inventario.xlsx` y cuentas de prueba en `js/seed.js`. La carga de OT de demostración queda para la Fase 10.
 - Historial de OT en el propio repositorio (rama `datos`), mediante la **API REST de GitHub** (sección 9.4).
 - Borradores y modo sin conexión en `localStorage` e `IndexedDB`.
 - Sesión en `sessionStorage`, para abrir un rol distinto en cada pestaña.
@@ -47,7 +47,7 @@ La página lee el Excel y no lo modifica. Para escribir en la rama `datos` hay q
 | **Conectado** | Clave ingresada en la página | Leer y guardar en el repositorio; los demás navegadores ven los cambios al actualizar |
 | **Consulta y demostración** | Ninguno | Ver el historial del repositorio y probar la página; sus cambios quedan solo en ese navegador |
 
-La pantalla indica siempre el modo activo. **"Restablecer datos de demostración"** borra solo los datos locales, nunca los archivos del repositorio.
+La pantalla indica siempre el modo activo. **"Restablecer datos locales"** borra las OT creadas manualmente y reinicia las preferencias locales del navegador.
 
 ## 3. Roles y usuarios de prueba
 
@@ -81,7 +81,7 @@ La pantalla de inicio muestra estos usuarios para facilitar la evaluación.
 - Formulario de usuario y contraseña, con mensaje de error si no coinciden.
 - Redirige según el rol. Cada vista revisa el rol y, si no corresponde, vuelve al inicio.
 - Botón para cerrar sesión en todas las vistas.
-- Botón **"Restablecer datos de demostración"** en la pantalla de inicio.
+- Botón **"Restablecer datos locales"** en la pantalla de inicio.
 
 ### 4.2 Qué datos ve cada vista
 
@@ -484,6 +484,8 @@ notificacion = { id, destinatarioId, otId, mensaje, fecha, leida }
 
 ### 9.3 Datos de demostración
 
+Durante el desarrollo, las OT se crean manualmente. Por ahora se guardan en el navegador que las creó. La Fase 10 habilita la carga de ejemplos para la demostración.
+
 4 usuarios y al menos 10 OT que cubran todos los estados, con historial, informes y adjuntos simulados coherentes. Incluir al menos 4 cerradas con distintas duraciones por etapa, una fuera de plazo, una devuelta, una con recepción no conforme y esperas por distintos motivos. Sus fechas se calculan respecto del momento en que se generan. Los dos técnicos quedan disponibles y con distinta carga activa. Usan activos que existan en el Excel; si uno ya no está, su OT se omite. El colonoscopio `ENDO-020` debe quedar sin OT activa, para el guion de demostración.
 
 Si la rama `datos` no tiene OT, se muestran localmente; la jefatura conectada puede guardarlas una sola vez en el repositorio.
@@ -574,7 +576,7 @@ config/
 
 - [x] **Fase 0 – Excel:** crear `data/inventario.xlsx` según la sección 9.1.
   *Listo cuando:* tiene las tres hojas, al menos 8 equipos, entre ellos un colonoscopio, y un repuesto compatible con él.
-- [x] **Fase 1 – Base:** lectura del Excel, datos de demostración, inicio de sesión y control de rol.
+- [x] **Fase 1 – Base:** lectura del Excel, cuentas de prueba, inicio de sesión y control de rol. Las OT se crean manualmente y por ahora se guardan en el navegador.
   *Listo cuando:* cada usuario llega a su vista y se ven los equipos del Excel.
 - [x] **Fase 2 – Apertura de OT:** vista del servicio, "Mis solicitudes", historial con fecha y hora, y notificaciones.
   *Listo cuando:* cada equipo muestra las fallas de su familia, se abre una OT en 3 clics, con hora de apertura, el equipo queda como "No usar" y no se puede duplicar.
@@ -592,7 +594,7 @@ config/
   *Listo cuando:* cerrar una OT descuenta existencias y la jefatura ve la vigencia de cada contrato.
 - [ ] **Fase 9 – Dashboard de tiempos e indicadores** (deseable, si el tiempo alcanza).
   *Listo cuando:* muestra la etapa con mayor demora, las causas de espera y el cumplimiento.
-- [ ] **Fase 10 – Cierre del proyecto:** diseño adaptable a celular, pruebas y publicación.
+- [ ] **Fase 10 – Cierre del proyecto:** carga de OT de demostración, diseño adaptable a celular, pruebas y publicación.
   *Listo cuando:* el guion de demostración funciona completo en la página publicada.
 
 ## 12. Guion de demostración

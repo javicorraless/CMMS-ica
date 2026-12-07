@@ -39,11 +39,12 @@ async function prepararInicio() {
   });
 
   restablecer.addEventListener('click', async () => {
+    if (!window.confirm('¿Quieres borrar las OT que creaste manualmente en este navegador?')) return;
     errorPagina.hidden = true;
     mensaje.textContent = '';
     try {
       await store.restablecerDemo();
-      mensaje.textContent = 'Datos de demostración restablecidos.';
+      mensaje.textContent = 'Datos locales restablecidos.';
     } catch (error) {
       mostrarError(error);
     }
