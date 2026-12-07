@@ -2,6 +2,7 @@ const workflow = (() => {
   const plazos = { Alta: [2, 24], Media: [8, 72], Baja: [24, 168] };
   const etapasCarga = ['Asignada', 'En proceso', 'En espera'];
   const motivosAusencia = ['Turno libre', 'Licencia', 'Vacaciones', 'Capacitación', 'Otro'];
+  const motivosEspera = ['Repuesto', 'Escalado a proveedor o servicio externo', 'Equipo no entregado por el servicio', 'Otro'];
 
   function listarPlazos() {
     return Object.entries(plazos).map(([prioridad, [horasInicio, horasCierre]]) => ({
@@ -38,17 +39,13 @@ const workflow = (() => {
 
     const ahora = new Date();
     const fechaApertura = ahora.toISOString();
-    const fechaLocal = [
-      ahora.getFullYear(), String(ahora.getMonth() + 1).padStart(2, '0'),
-      String(ahora.getDate()).padStart(2, '0')
-    ].join('-');
     const estado = 'Abierta';
     return {
       id: crypto.randomUUID(), folio: `OT ${String(numero).padStart(4, '0')}`,
       idActivo: equipo.idActivo, solicitanteId: usuario.id, fechaApertura, falla, comentario,
       condicionUso: 'Pendiente de evaluación', prioridad: equipo.criticidad, estado,
       ...calcularPlazos(equipo.criticidad, fechaApertura),
-      enGarantia: fechaLocal <= equipo.garantiaHasta, responsableId: null,
+      enGarantia: garantiaVigente(equipo, ahora), responsableId: null,
       historial: [{
         fecha: fechaApertura, usuarioId: usuario.id, estadoAnterior: null, estadoNuevo: estado,
         motivoEspera: null, comentario
@@ -57,13 +54,32 @@ const workflow = (() => {
     };
   }
 
+  function garantiaVigente(equipo, fecha = new Date()) {
+    const fechaLocal = [
+      fecha.getFullYear(), String(fecha.getMonth() + 1).padStart(2, '0'),
+      String(fecha.getDate()).padStart(2, '0')
+    ].join('-');
+    return fechaLocal <= equipo.garantiaHasta;
+  }
+
   function enEvaluacion(ot) {
     return ['Abierta', 'Asignada'].includes(ot.estado);
   }
 
-  function actualizarOT({ ot, usuario, accion, datos, tecnicos }) {
-    if (usuario?.rol !== 'jefe') throw new Error('Solo la jefatura puede modificar esta OT.');
+  function validarTecnico(ot, usuario) {
+    if (usuario?.rol !== 'tecnico' || ot.responsableId !== usuario.id) {
+      throw new Error('Solo el técnico responsable puede trabajar en esta OT.');
+    }
+  }
+
+  function actualizarOT({ ot, equipo, usuario, accion, datos, tecnicos }) {
     if (!estaActiva(ot)) throw new Error('La OT ya está cerrada o anulada.');
+    if (['iniciar', 'enviarInforme'].includes(accion) ||
+        (['esperar', 'reanudar'].includes(accion) && usuario?.rol !== 'jefe')) {
+      validarTecnico(ot, usuario);
+    } else if (usuario?.rol !== 'jefe') {
+      throw new Error('Solo la jefatura puede realizar esta acción.');
+    }
     const comentario = typeof datos.comentario === 'string' ? datos.comentario.trim() : '';
     const paso = {
       fecha: new Date().toISOString(), usuarioId: usuario.id, estadoAnterior: ot.estado,
@@ -71,7 +87,32 @@ const workflow = (() => {
     };
     let cambios;
     switch (accion) {
+      case 'iniciar':
+        if (ot.estado !== 'Asignada') throw new Error('Solo se puede iniciar una OT asignada.');
+        paso.estadoNuevo = 'En proceso';
+        break;
+      case 'esperar':
+        if (ot.estado !== 'En proceso') throw new Error('Solo se puede poner en espera una OT en proceso.');
+        if (!motivosEspera.includes(datos.motivoEspera) || !comentario) {
+          throw new Error('Selecciona un motivo de espera e ingresa un comentario.');
+        }
+        paso.estadoNuevo = 'En espera';
+        paso.motivoEspera = datos.motivoEspera;
+        break;
+      case 'reanudar':
+        if (ot.estado !== 'En espera') throw new Error('La OT debe estar en espera para reanudarla.');
+        paso.estadoNuevo = 'En proceso';
+        break;
+      case 'enviarInforme':
+        if (ot.estado !== 'En proceso') throw new Error('Reanuda la OT antes de enviar el informe.');
+        paso.estadoNuevo = 'Por aprobar';
+        cambios = {
+          informe: informeTecnico.validar(datos.informe, ot, datos.repuestos, paso.fecha),
+          borradorInforme: null, revisionInforme: null
+        };
+        break;
       case 'asignar': {
+        if (garantiaVigente(equipo)) throw new Error('Este equipo está en garantía. Evaluar con proveedor');
         const tecnico = tecnicos.find(item => item.id === datos.responsableId);
         if (!tecnico || tecnico.disponibilidad !== 'Disponible') throw new Error('Selecciona un técnico disponible.');
         if (ot.responsableId === tecnico.id) throw new Error('Ese técnico ya es el responsable.');
@@ -168,7 +209,7 @@ const workflow = (() => {
   }
 
   return {
-    abrir, estaActiva, estaAtrasada, enEvaluacion, actualizarOT, validarDisponibilidad, listarPlazos,
-    etapasCarga, motivosAusencia, inicioEtapa, tiemposPorEstado, notificaciones
+    abrir, garantiaVigente, estaActiva, estaAtrasada, enEvaluacion, actualizarOT, validarDisponibilidad, listarPlazos,
+    etapasCarga, motivosAusencia, motivosEspera, validarTecnico, inicioEtapa, tiemposPorEstado, notificaciones
   };
 })();

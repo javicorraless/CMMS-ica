@@ -187,8 +187,11 @@ const store = (() => {
 
   async function obtenerDemo() {
     const { equipos } = await obtenerInventario();
+    const usuario = await obtenerSesion();
     const demo = leerDemo();
-    return { ...demo, ordenes: filtrarInventario(demo, equipos) };
+    const ordenes = filtrarInventario(demo, equipos).map(({ borradorInforme, ...ot }) =>
+      usuario?.rol === 'tecnico' && usuario.id === ot.responsableId ? { ...ot, borradorInforme } : ot);
+    return { ...demo, ordenes };
   }
 
   async function restablecerDemo() {
@@ -233,23 +236,51 @@ const store = (() => {
   }
 
   async function actualizarOT(id, historialVisto, accion, datos) {
-    const { equipos } = await obtenerInventario();
+    const { equipos, repuestos } = await obtenerInventario();
     return escribirEnSerie(async () => {
       const usuario = await obtenerSesion();
-      if (usuario?.rol !== 'jefe') throw new Error('Solo la jefatura puede modificar una OT.');
       const demo = leerDemo();
       const indice = demo.ordenes.findIndex(orden => orden.id === id);
       const ot = demo.ordenes[indice];
-      if (!ot || !esOTManual(ot) || !equipos.some(equipo => equipo.idActivo === ot.idActivo)) {
-        throw new Error('No se encontró la OT.');
-      }
+      const equipo = ot && equipos.find(item => item.idActivo === ot.idActivo);
+      if (!equipo || !esOTManual(ot)) throw new Error('No se encontró la OT.');
       const ultimoPaso = ot.historial.at(-1);
       if (historialVisto.longitud !== ot.historial.length || historialVisto.fecha !== ultimoPaso?.fecha) {
         throw new Error('La OT cambió en otra pestaña. Cierra el formulario y revisa el detalle antes de guardar.');
       }
-      const actualizada = workflow.actualizarOT({ ot, usuario, accion, datos, tecnicos: listarTecnicos(demo) });
+      const guardaInforme = ['guardarBorrador', 'enviarInforme'].includes(accion);
+      let archivos = [];
+      if (guardaInforme) {
+        workflow.validarTecnico(ot, usuario);
+        if (!['En proceso', 'En espera'].includes(ot.estado)) throw new Error('El informe ya no se puede editar.');
+        if ((historialVisto.revisionInforme ?? null) !== (ot.revisionInforme ?? null)) {
+          throw new Error('El borrador cambió en otra pestaña. Vuelve a abrir la OT antes de guardar.');
+        }
+        const preparado = await prepararInforme(ot, datos.informe, datos.archivos);
+        archivos = preparado.archivos;
+        datos = {
+          informe: preparado.informe,
+          repuestos: repuestos.filter(item => item.compatibilidad.split(';').some(modelo => modelo.trim() === equipo.modelo))
+        };
+      }
+      const actualizada = accion === 'guardarBorrador'
+        ? { ...ot, borradorInforme: datos.informe, revisionInforme: crypto.randomUUID() }
+        : workflow.actualizarOT({ ot, equipo, usuario, accion, datos, tecnicos: listarTecnicos(demo) });
       demo.ordenes[indice] = actualizada;
-      guardarDemo(demo);
+      if (archivos.length) await transaccionAdjuntos('readwrite', tabla => archivos.forEach(archivo => tabla.add(archivo)));
+      try {
+        guardarDemo(demo);
+      } catch (error) {
+        if (archivos.length) await borrarAdjuntos(archivos.map(archivo => archivo.id));
+        throw error;
+      }
+      if (guardaInforme) {
+        const referencias = new Set([...(actualizada.borradorInforme?.equipoVerificacion ?? []),
+          ...(actualizada.informe?.equipoVerificacion ?? [])].map(item => item.adjuntoId));
+        const descartados = (ot.borradorInforme?.equipoVerificacion ?? [])
+          .map(item => item.adjuntoId).filter(id => id && !referencias.has(id));
+        if (descartados.length) await borrarAdjuntos(descartados);
+      }
       return actualizada;
     });
   }
@@ -291,13 +322,82 @@ const store = (() => {
     });
   }
 
+  async function transaccionAdjuntos(modo, operar) {
+    const base = await new Promise((resolve, reject) => {
+      const solicitud = indexedDB.open('cmms-adjuntos', 1);
+      solicitud.onupgradeneeded = () => solicitud.result.createObjectStore('adjuntos', { keyPath: 'id' });
+      solicitud.onsuccess = () => resolve(solicitud.result);
+      solicitud.onerror = () => reject(solicitud.error);
+    });
+    try {
+      return await new Promise((resolve, reject) => {
+        const transaccion = base.transaction('adjuntos', modo);
+        transaccion.onabort = () => reject(transaccion.error ?? new Error('No se pudo guardar el certificado.'));
+        try {
+          const solicitud = operar(transaccion.objectStore('adjuntos'));
+          transaccion.oncomplete = () => resolve(solicitud?.result);
+        } catch (error) {
+          transaccion.abort();
+          reject(error);
+        }
+      });
+    } finally {
+      base.close();
+    }
+  }
+
+  async function borrarAdjuntos(ids) {
+    await transaccionAdjuntos('readwrite', tabla => ids.forEach(id => tabla.delete(id))).catch(() => {});
+  }
+
+  async function validarCertificado(archivo) {
+    const firmas = {
+      'image/jpeg': [255, 216, 255],
+      'image/png': [137, 80, 78, 71, 13, 10, 26, 10],
+      'application/pdf': [37, 80, 68, 70, 45]
+    };
+    const firma = firmas[archivo.type];
+    if (!firma || archivo.size > 2 * 1024 * 1024) {
+      throw new Error('Cada certificado debe ser JPG, PNG o PDF y pesar hasta 2 MB.');
+    }
+    const encabezado = new Uint8Array(await archivo.slice(0, firma.length).arrayBuffer());
+    if (!firma.every((byte, indice) => encabezado[indice] === byte)) {
+      throw new Error('El contenido del certificado no coincide con su formato.');
+    }
+  }
+
+  async function prepararInforme(ot, informe, seleccionados) {
+    const archivos = [];
+    const anteriores = ot.borradorInforme?.equipoVerificacion ?? [];
+    const equipoVerificacion = await Promise.all(informe.equipoVerificacion.map(async (equipo, indice) => {
+      const archivo = seleccionados[indice];
+      if (archivo) {
+        await validarCertificado(archivo);
+        const id = crypto.randomUUID();
+        archivos.push({ id, otId: ot.id, nombreArchivo: archivo.name, archivo });
+        return { ...equipo, adjuntoId: id, nombreArchivo: archivo.name };
+      }
+      const anterior = anteriores.find(item => item.adjuntoId && item.adjuntoId === equipo.adjuntoId);
+      if (!anterior) return { ...equipo, adjuntoId: null, nombreArchivo: null };
+      const guardado = await transaccionAdjuntos('readonly', tabla => tabla.get(anterior.adjuntoId));
+      if (guardado?.otId !== ot.id) throw new Error('Vuelve a adjuntar el certificado de calibración.');
+      return { ...equipo, adjuntoId: guardado.id, nombreArchivo: guardado.nombreArchivo };
+    }));
+    return { informe: { ...informe, equipoVerificacion }, archivos };
+  }
+
   async function obtenerAdjunto(id) {
+    const usuario = await obtenerSesion();
     const { ordenes } = await obtenerDemo();
-    const ot = ordenes.find(orden => orden.informe?.equipoVerificacion.some(equipo => equipo.adjuntoId === id));
+    const ot = ordenes.find(orden => {
+      const propio = usuario?.rol === 'tecnico' && usuario.id === orden.responsableId;
+      const equipos = [...(orden.informe?.equipoVerificacion ?? []),
+        ...(propio ? orden.borradorInforme?.equipoVerificacion ?? [] : [])];
+      return (usuario?.rol === 'jefe' || propio) && equipos.some(equipo => equipo.adjuntoId === id);
+    });
     if (!ot) return null;
-    const imagen = imagenDemo(['Certificado de calibración simulado', ot.folio, 'Multímetro DEMO • Serie SIM-001']);
-    const archivo = await new Promise(resolve => imagen.toBlob(resolve, 'image/png'));
-    return { id, otId: ot.id, nombreArchivo: 'calibracion-demo.png', archivo };
+    const guardado = await transaccionAdjuntos('readonly', tabla => tabla.get(id));
+    return guardado?.otId === ot.id ? guardado : null;
   }
 
   function alCambiarDatos(actualizar) {

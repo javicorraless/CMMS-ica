@@ -147,13 +147,17 @@ async function prepararJefatura() {
     const vigente = hoy >= contrato.fechaInicio && dias >= 0;
     const situacion = hoy < contrato.fechaInicio ? 'No iniciado' : dias < 0 ? 'Vencido' : dias <= 90 ? 'Por vencer' : 'Vigente';
     const venceSla = horas => fechaHoraVisible(new Date(Date.parse(ot.fechaApertura) + horas * 3600000));
-    return { vigente, contenido: ficha([
+    const campos = [
       ['Contrato', contrato.idContrato], ['Proveedor', contrato.proveedor], ['Contacto', contrato.contacto],
-      ['Cobertura', contrato.cobertura], ['Exclusiones', contrato.exclusiones], ['Situación', situacion],
+      ['Situación', situacion === 'Vencido' ? `Vencido · ${fechaVisible(contrato.fechaVencimiento)}` : situacion]
+    ];
+    if (situacion !== 'Vencido') campos.push(
+      ['Cobertura', contrato.cobertura], ['Exclusiones', contrato.exclusiones],
       ['Inicio', fechaVisible(contrato.fechaInicio)], ['Vencimiento', fechaVisible(contrato.fechaVencimiento)],
       ['SLA de respuesta', `${contrato.slaRespuestaH} h · ${venceSla(contrato.slaRespuestaH)}`],
       ['SLA de solución', `${contrato.slaSolucionH} h · ${venceSla(contrato.slaSolucionH)}`]
-    ]) };
+    );
+    return { vigente, contacto: contrato.contacto, contenido: ficha(campos) };
   }
 
   function fechaCalendario() {
@@ -249,6 +253,8 @@ async function prepararJefatura() {
     }, 'btn-outline-secondary'));
     const datos = datosContrato(equipo, ot);
     const contrato = bloque('Contrato y SLA', datos.contenido);
+    const bloqueaAsignacion = workflow.estaActiva(ot) && workflow.garantiaVigente(equipo);
+    contrato.open = bloqueaAsignacion;
     const fichaOT = ficha([
       ['Estado', ot.estado], ['Prioridad', ot.prioridad], ['Falla', ot.falla],
       ['Comentario', ot.comentario], ['Solicitante', nombreUsuario(ot.solicitanteId)],
@@ -259,23 +265,27 @@ async function prepararJefatura() {
     ]);
     const acciones = elemento('div', undefined, 'd-flex flex-wrap gap-2 my-3');
     if (workflow.estaActiva(ot)) {
-      const aviso = datos.vigente || diasEntre(fechaCalendario(), equipo.garantiaHasta) >= 0;
-      acciones.append(boton(ot.responsableId ? 'Reasignar' : 'Asignar', () => editarOT(ot, 'asignar', aviso), 'btn-primary'),
-        boton('Cambiar prioridad', () => editarOT(ot, 'prioridad')));
+      const asignar = boton(ot.responsableId ? 'Reasignar' : 'Asignar',
+        () => editarOT(ot, 'asignar', datos.vigente), 'btn-primary');
+      asignar.disabled = bloqueaAsignacion;
+      acciones.append(asignar, boton('Cambiar prioridad', () => editarOT(ot, 'prioridad')));
       if (workflow.enEvaluacion(ot)) acciones.append(
         boton('Definir condición de uso', () => editarOT(ot, 'condicion')),
         boton('Anular OT', () => editarOT(ot, 'anular'), 'btn-outline-danger')
       );
+      if (ot.estado === 'En proceso') acciones.append(boton('Poner en espera', () => editarOT(ot, 'esperar')));
+      if (ot.estado === 'En espera') acciones.append(boton('Reanudar', () => editarOT(ot, 'reanudar')));
     }
-    const informe = ot.informe ? ficha([
-      ['Diagnóstico', ot.informe.diagnostico], ['Causa', ot.informe.causa], ['Tareas', ot.informe.tareas],
-      ['Ejecutado por', ot.informe.ejecutadoPor],
-      ['Pruebas funcionales', ot.informe.pruebas], ['Verificación funcional', ot.informe.verificacionFuncional],
-      ['Seguridad eléctrica', ot.informe.seguridadElectrica], ['Horas-hombre', ot.informe.horasHombre],
-      ['Resultado', ot.informe.resultado], ['Veredicto', ot.informe.veredicto], ['Observaciones', ot.informe.observaciones]
-    ]) : elemento('p', 'Sin informe registrado.', 'mb-0');
-    detalle.replaceChildren(cabecera, fichaOT, acciones, fichaActivo(equipo, ot, contrato), contrato,
-      historialOT(ot), bloque('Informe', informe));
+    const activo = fichaActivo(equipo, ot, contrato);
+    const fichas = bloqueaAsignacion ? [
+      elemento('p', 'Este equipo está en garantía. Evaluar con proveedor', 'alert alert-warning'),
+      ...(!datos.contacto ? [ficha([
+        ['Proveedor de compra', equipo.proveedor], ['Contacto del proveedor', 'Sin contacto registrado']
+      ])] : []),
+      contrato, activo
+    ] : [activo, contrato];
+    detalle.replaceChildren(cabecera, fichaOT, acciones, ...fichas,
+      historialOT(ot), bloque('Informe', resumenInforme(ot.informe)));
   }
 
   function cargaTecnico(tecnico) {
@@ -356,7 +366,7 @@ async function prepararJefatura() {
   function editarOT(ot, accion, aviso) {
     const titulos = {
       asignar: ot.responsableId ? 'Reasignar' : 'Asignar', prioridad: 'Cambiar prioridad',
-      condicion: 'Definir condición de uso', anular: 'Anular OT'
+      condicion: 'Definir condición de uso', anular: 'Anular OT', esperar: 'Poner en espera', reanudar: 'Reanudar'
     };
     prepararAccion(`${titulos[accion]} · ${ot.folio}`, valores => store.actualizarOT(ot.id, {
       longitud: ot.historial.length, fecha: ot.historial.at(-1)?.fecha
@@ -384,6 +394,10 @@ async function prepararJefatura() {
       campoCondicional(condicion, 'Operativo con falla', campo('indicacionesUso', 'Indicaciones para el servicio clínico'));
     }
     if (accion === 'anular') campo('comentario', 'Motivo de anulación');
+    if (accion === 'esperar') {
+      campo('motivoEspera', 'Motivo de espera', [['', 'Selecciona un motivo'], ...pares(workflow.motivosEspera)]);
+      campo('comentario', 'Comentario obligatorio');
+    }
     dialogo.showModal();
   }
 

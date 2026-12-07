@@ -5,7 +5,7 @@ function prepararServicio(equipos, actualizar) {
   const comentario = document.querySelector('#comentario-falla');
   const etiquetaComentario = document.querySelector('#etiqueta-comentario');
   const enviar = document.querySelector('#enviar-reporte');
-  const cancelar = document.querySelector('#cancelar-reporte');
+  const botonesCancelar = reporte.querySelectorAll('[data-cancelar-reporte]');
   const error = document.querySelector('#error-reporte');
   const resultado = document.querySelector('#resultado-reporte');
   let equipoReporte;
@@ -45,7 +45,9 @@ function prepararServicio(equipos, actualizar) {
   formulario.addEventListener('change', evento => {
     if (evento.target.name === 'falla') seleccionarFalla();
   });
-  cancelar.addEventListener('click', () => reporte.close());
+  for (const boton of botonesCancelar) {
+    boton.addEventListener('click', () => reporte.close());
+  }
   reporte.addEventListener('cancel', evento => {
     if (guardando) evento.preventDefault();
   });
@@ -54,7 +56,7 @@ function prepararServicio(equipos, actualizar) {
     if (guardando) return;
     guardando = true;
     enviar.disabled = true;
-    cancelar.disabled = true;
+    for (const boton of botonesCancelar) boton.disabled = true;
     error.hidden = true;
     let ot;
     try {
@@ -69,7 +71,7 @@ function prepararServicio(equipos, actualizar) {
     } finally {
       guardando = false;
       enviar.disabled = false;
-      cancelar.disabled = false;
+      for (const boton of botonesCancelar) boton.disabled = false;
     }
     if (!ot) return;
     reporte.close();

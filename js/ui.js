@@ -48,6 +48,77 @@ function fechaHoraVisible(fecha) {
   return `${dos(fechaHora.getDate())}-${dos(fechaHora.getMonth() + 1)}-${fechaHora.getFullYear()} ${dos(fechaHora.getHours())}:${dos(fechaHora.getMinutes())}`;
 }
 
+function fichaDatos(campos) {
+  const ficha = elemento('dl', undefined, 'ficha mt-2 mb-2 text-break');
+  for (const [etiqueta, valor] of campos) {
+    ficha.append(elemento('dt', etiqueta), elemento('dd', valor == null || valor === '' ? 'Sin información' : valor));
+  }
+  return ficha;
+}
+
+function descargarCertificado(id, nombre) {
+  const zona = elemento('div', undefined, 'mb-2');
+  const boton = elemento('button', nombre || 'Descargar certificado', 'btn btn-sm btn-outline-primary text-break');
+  boton.type = 'button';
+  const estado = elemento('small', undefined, 'd-block text-danger');
+  estado.setAttribute('role', 'status');
+  zona.append(boton, estado);
+  boton.addEventListener('click', async () => {
+    boton.disabled = true;
+    estado.textContent = '';
+    try {
+      const adjunto = await store.obtenerAdjunto(id);
+      if (!adjunto) throw new Error('El certificado no está disponible en este navegador.');
+      const url = URL.createObjectURL(adjunto.archivo);
+      const enlace = document.createElement('a');
+      enlace.href = url;
+      enlace.download = adjunto.nombreArchivo;
+      enlace.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      estado.textContent = error.message;
+    } finally {
+      boton.disabled = false;
+    }
+  });
+  return zona;
+}
+
+function resumenInforme(informe) {
+  if (!informe) return elemento('p', 'Sin informe enviado.');
+  const resumen = elemento('div', undefined, 'mt-2');
+  const campos = informeTecnico.campos.map(([campo, etiqueta, tipo]) => {
+    let valor = informe[campo];
+    if (campo === 'fallaVerificada' && typeof valor === 'boolean') valor = valor ? 'Sí' : 'No';
+    if (tipo === 'datetime-local' && valor) valor = fechaHoraVisible(valor);
+    return [etiqueta, valor];
+  });
+  resumen.append(fichaDatos([...campos, ['Cobertura revisada', informe.coberturaRevisada ? 'Sí' : 'No']]));
+  for (const medicion of informe.mediciones ?? []) {
+    resumen.append(elemento('h4', 'Medición', 'h6 mt-3'), fichaDatos([
+      ...informeTecnico.camposMedicion.map(([campo, etiqueta]) => [etiqueta, medicion[campo]]),
+      ['Cumplimiento', (medicion.cumple ?? (medicion.medido >= medicion.minimo && medicion.medido <= medicion.maximo))
+        ? 'Cumple' : 'No cumple']
+    ]));
+  }
+  for (const equipo of informe.equipoVerificacion ?? []) {
+    resumen.append(elemento('h4', 'Equipo de verificación', 'h6 mt-3'), fichaDatos(
+      informeTecnico.camposEquipo.map(([campo, etiqueta, tipo]) =>
+        [etiqueta, tipo === 'date' ? fechaVisible(equipo[campo]?.slice(0, 10)) : equipo[campo]])
+    ));
+    if (equipo.adjuntoId) resumen.append(descargarCertificado(equipo.adjuntoId, equipo.nombreArchivo));
+  }
+  if (informe.repuestos?.length) {
+    resumen.append(elemento('h4', 'Repuestos utilizados', 'h6 mt-3'), fichaDatos(informe.repuestos.map(repuesto =>
+      [repuesto.nombre ?? repuesto.codigo, `${repuesto.cantidad} · ${moneda.format(repuesto.costo)}`])));
+  }
+  if (informe.costos) resumen.append(fichaDatos([
+    ['Mano de obra', moneda.format(informe.costos.manoObra)], ['Repuestos', moneda.format(informe.costos.repuestos)],
+    ['Servicio externo', moneda.format(informe.costos.servicioExterno)], ['Total', moneda.format(informe.costos.total)]
+  ]));
+  return resumen;
+}
+
 function tarjeta(equipo, ordenes, rol, reportar) {
   const tarjeta = elemento('article', undefined, 'card h-100');
   const cuerpo = elemento('div', undefined, 'card-body');
@@ -60,10 +131,7 @@ function tarjeta(equipo, ordenes, rol, reportar) {
     elemento('p', `Serie ${equipo.serie}`, 'text-body-secondary mb-3'),
     elemento('p', aviso, aviso.startsWith('Disponible') ? 'uso disponible' : 'uso restringido text-break')
   );
-  const estados = rol === 'tecnico'
-    ? ordenes.filter(orden => orden.esPropia)
-    : ordenes;
-  for (const orden of estados) {
+  for (const orden of ordenes) {
     const texto = rol === 'servicio' ? orden.estado : `${orden.folio} · ${orden.estado}`;
     cuerpo.append(elemento('p', texto, 'mb-1 fw-semibold'));
   }
@@ -86,11 +154,7 @@ function tarjeta(equipo, ordenes, rol, reportar) {
     ];
     const detalles = elemento('details', undefined, 'mt-3');
     detalles.append(elemento('summary', 'Datos del equipo'));
-    const ficha = elemento('dl', undefined, 'ficha mt-3 mb-0');
-    for (const [etiqueta, valor] of campos) {
-      ficha.append(elemento('dt', etiqueta), elemento('dd', valor ?? 'Sin información'));
-    }
-    detalles.append(ficha);
+    detalles.append(fichaDatos(campos));
     cuerpo.append(detalles);
   }
   tarjeta.append(cuerpo);
@@ -155,49 +219,24 @@ function prepararNotificaciones(actualizar, obtenerDestino) {
   };
 }
 
-function destinoTecnico(dialogo, equipo, ot) {
-  if (!equipo) return null;
-  return () => {
-    dialogo.querySelector('h2').textContent = `${ot.folio} · ${ot.estado}`;
-    dialogo.querySelector('[data-detalle-tecnico]').replaceChildren(
-      elemento('p', `${equipo.nombre} · ${equipo.marca} ${equipo.modelo} · Serie ${equipo.serie}`),
-      elemento('p', `Falla reportada: ${ot.falla}`, 'text-break'),
-      elemento('p', `Prioridad: ${ot.prioridad}`),
-      elemento('p', `Plazo de inicio: ${fechaHoraVisible(ot.limiteInicio)}`),
-      elemento('p', `Plazo de cierre: ${fechaHoraVisible(ot.limiteCierre)}${workflow.estaAtrasada(ot) ? ' · Atrasada' : ''}`)
-    );
-    dialogo.showModal();
-  };
-}
-
 async function prepararVista() {
   const usuario = await exigirRol(document.body.dataset.rol);
   if (!usuario) return;
   const { equipos } = await store.obtenerInventario();
-  const visibles = usuario.rol === 'servicio'
-    ? equipos.filter(equipo => equipo.servicio === usuario.servicio)
-    : equipos;
+  const visibles = equipos.filter(equipo => equipo.servicio === usuario.servicio);
   let ordenes;
-  const servicio = usuario.rol === 'servicio' ? prepararServicio(visibles, actualizar) : null;
-  const detalleTecnico = document.querySelector('#detalle-notificacion-tecnico');
-  const notificaciones = prepararNotificaciones(actualizar, ot => {
-    if (servicio) return servicio.destinoSolicitud(ot.id);
-    if (detalleTecnico && ot.responsableId === usuario.id) {
-      return destinoTecnico(detalleTecnico, visibles.find(equipo => equipo.idActivo === ot.idActivo), ot);
-    }
-    return null;
-  });
+  const servicio = prepararServicio(visibles, actualizar);
+  const notificaciones = prepararNotificaciones(actualizar, ot => servicio.destinoSolicitud(ot.id));
 
   function renderizar() {
     const texto = buscar.value.trim().toLocaleLowerCase('es-CL');
     const coincidencias = visibles.filter(equipo => {
       const campos = [equipo.nombre, equipo.marca, equipo.modelo, equipo.serie];
-      if (usuario.rol !== 'servicio') campos.push(equipo.idActivo, equipo.familia, equipo.servicio);
       return campos.some(campo => campo.toLocaleLowerCase('es-CL').includes(texto));
     });
     const tarjetas = coincidencias.map(equipo => {
       const delEquipo = ordenes.filter(ot => ot.idActivo === equipo.idActivo);
-      return tarjeta(equipo, delEquipo, usuario.rol, servicio?.reportar);
+      return tarjeta(equipo, delEquipo, usuario.rol, servicio.reportar);
     });
     lista.replaceChildren(...tarjetas);
     estadoLista.textContent = coincidencias.length
@@ -207,10 +246,10 @@ async function prepararVista() {
 
   async function actualizar() {
     const demo = await store.obtenerDemo();
-    ordenes = demo.ordenes.map(ot => ({ ...ot, esPropia: ot.responsableId === usuario.id }))
+    ordenes = [...demo.ordenes]
       .sort((a, b) => b.fechaApertura.localeCompare(a.fechaApertura));
     renderizar();
-    servicio?.renderizarSolicitudes(ordenes, usuario);
+    servicio.renderizarSolicitudes(ordenes, usuario);
     await notificaciones?.(demo);
   }
 
@@ -220,7 +259,7 @@ async function prepararVista() {
   store.alCambiarDatos(() => actualizar().catch(mostrarError));
 }
 
-if (document.body.dataset.rol !== 'jefe') {
+if (document.body.dataset.rol === 'servicio') {
   prepararVista().catch(error => {
     estadoLista.textContent = '';
     mostrarError(error);

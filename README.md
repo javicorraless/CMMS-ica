@@ -95,7 +95,7 @@ La pantalla de inicio muestra estos usuarios para facilitar la evaluación.
 | Fecha de instalación, años de servicio y vida útil | — | ✔ | ✔ |
 | Historial de intervenciones y repuestos cambiados | — | ✔ | ✔ (sin costos) |
 | Existencias y compatibilidad de repuestos | — | ✔ | ✔ |
-| Contrato | — | ✔ Completo | Proveedor, cobertura, exclusiones y vigencia |
+| Contrato | — | ID, proveedor, contacto y fecha de vencimiento junto a la situación si está vencido. Ficha completa en los demás casos | Proveedor y vigencia. Cobertura y exclusiones si está vigente |
 | Datos de compra y costos | — | ✔ | — |
 
 ### 4.3 Servicio clínico: Centro de Endoscopía (máxima simplicidad)
@@ -108,6 +108,7 @@ Meta: **abrir una OT en 3 clics, sin necesidad de escribir** (salvo si la falla 
 
 Además:
 - Comentario opcional (obligatorio si la falla es "Otra").
+- **Cancelar** y la **X** de la esquina superior derecha cierran la ventana de reporte sin crear una OT.
 - El servicio **no decide si el equipo puede seguir usándose**. Al enviar, ve **"No usar: pendiente de evaluación"**.
 - Si el equipo ya tiene una OT activa, se muestra su estado y no se permite duplicarla.
 - Pestaña **"Mis solicitudes"** con estado, fecha de apertura, plazo e historial resumido.
@@ -159,16 +160,17 @@ Listas aprobadas para las familias del inventario:
 - **Contratos:** módulo de la sección 4.7.
 - **Repuestos:** catálogo, existencias, movimientos y registro de entradas.
 - Enviar notificaciones manuales al Centro de Endoscopía, asociadas a una OT.
-- Al asignar una OT de un activo en garantía o con contrato vigente, mostrar el aviso **"Evaluar gestión con el proveedor"**.
+- El detalle de una OT activa de un equipo con garantía vigente muestra el estado, la prioridad, la falla y el resto de la ficha habitual. **Asignar** o **Reasignar** queda visible y deshabilitado. Debajo aparece el aviso amarillo **"Este equipo está en garantía. Evaluar con proveedor"** y se abre **Contrato y SLA**, con el contacto del proveedor asociado. Si falta el contacto, se muestra el proveedor de compra cuando está registrado.
+- Si la garantía venció y el contrato sigue vigente, la asignación está disponible con el aviso **"Evaluar gestión con el proveedor"**.
 
 La jefatura **no abre OT ni da la recepción conforme**.
 
 ### 4.5 Técnico
-- Lista de **sus OT asignadas**, ordenadas por prioridad y plazo, con aviso en las atrasadas.
-- Al abrir una OT: datos del activo según la sección 4.2, avisos de garantía y contrato, falla reportada e historial.
-- Botones **Iniciar**, **Poner en espera** (con tipo de motivo y comentario) y **Reanudar**.
-- Consultar proveedor, cobertura, exclusiones y vigencia del contrato como doble verificación, y confirmarlo en el informe.
-- Informe (sección 7) con **guardar borrador** y **enviar a aprobación**.
+- **Mis órdenes de trabajo** muestra solo las OT activas a cargo del técnico y los equipos asociados, ordenadas por prioridad y plazo, con aviso en las atrasadas.
+- Se llega al mismo detalle desde **Ver OT** o desde la notificación. El detalle muestra los datos del equipo, la falla, los plazos, la garantía, el contrato y el historial.
+- **Iniciar** pasa una OT asignada a **En proceso** y habilita el informe y **Poner en espera**. La espera exige motivo y comentario. **Reanudar** devuelve la OT a **En proceso**.
+- Consultar el proveedor y la vigencia del contrato. La cobertura y las exclusiones aparecen cuando el contrato está vigente. El técnico confirma la revisión en el informe.
+- **Guardar borrador** conserva el informe y sus adjuntos en el navegador. **Enviar a aprobación** valida el informe, pasa la OT a **Por aprobar** y notifica a jefatura (sección 7).
 - Después de enviarlo, el informe no se puede editar, salvo devolución.
 
 ### 4.6 Ficha del activo (jefatura)
@@ -194,7 +196,8 @@ Cálculos:
 ### 4.7 Contratos (jefatura)
 - Lista con proveedor, contacto, cobertura, exclusiones, inicio, vencimiento, SLA y activos cubiertos.
 - Situación: **Vigente**, **Por vencer** (90 días o menos) o **Vencido**. Antes del inicio: **No iniciado**.
-- El detalle de la OT muestra el contrato del activo y los plazos que compromete su SLA desde la apertura. Son informativos y no reemplazan los plazos internos.
+- Para contratos vigentes, el detalle de la OT muestra los plazos del SLA calculados desde la apertura. Los plazos internos de la OT siguen aplicando.
+- Si el contrato está vencido, **Contrato y SLA** muestra únicamente el ID, el proveedor, el contacto y la situación **Vencido** junto con la fecha de vencimiento.
 
 ### 4.8 Técnicos: disponibilidad y carga de trabajo (jefatura)
 
@@ -220,7 +223,7 @@ stateDiagram-v2
     state "Por aprobar" as PorAprobar
     state "Por recepcionar" as PorRecepcionar
     [*] --> Abierta: Servicio solicita
-    Abierta --> Asignada: Jefatura asigna responsable
+    Abierta --> Asignada: Jefatura asigna si la garantía no está vigente
     Abierta --> Anulada: Jefatura anula
     Asignada --> EnProceso: Técnico inicia
     Asignada --> Anulada: Jefatura anula
@@ -241,7 +244,7 @@ Reglas:
 - Cada cambio de estado se registra en el historial (fecha, usuario, estado anterior, estado nuevo y comentario).
 - Cada cambio de estado genera una notificación al servicio solicitante. Asignar notifica además al técnico; abrir una OT, enviarla a aprobación y responder la recepción notifican a la jefatura. Una recepción no conforme notifica además al técnico.
 - Anular, poner en espera, devolver y declarar no conforme exigen un comentario.
-- Poner en espera exige además un tipo de motivo: *Repuesto · Proveedor o servicio externo · Equipo no entregado por el servicio · Otro*.
+- Poner en espera exige elegir un motivo: **Repuesto** si falta una pieza para continuar, **Escalado a proveedor o servicio externo** si el caso ya se derivó, **Equipo no entregado por el servicio** si el equipo aún no está disponible para intervenir, u **Otro**. El comentario obligatorio deja constancia de lo que está pendiente.
 
 ### Estado y liberación del equipo
 
@@ -301,7 +304,7 @@ Los plazos son valores propuestos para la demostración; ajustar según la pauta
 | Observaciones | Observaciones y recomendaciones | — |
 
 Validaciones antes de enviar:
-- La calibración de cada equipo de verificación debe estar vigente en la fecha de la intervención.
+- La calibración de cada equipo de verificación debe estar vigente desde el inicio hasta el término de la intervención.
 - Un veredicto *Operativo* u *Operativo con observaciones* exige verificación funcional aprobada, seguridad eléctrica no rechazada y, si hay mediciones que no cumplen, una observación.
 - El inicio no puede ser anterior a la apertura, ni el término anterior al inicio o posterior a la fecha actual.
 - Adjuntos en JPG, PNG o PDF, de hasta 2 MB cada uno.
@@ -486,7 +489,7 @@ notificacion = { id, destinatarioId, otId, mensaje, fecha, leida }
 
 Durante el desarrollo, las OT se crean manualmente. Por ahora se guardan en el navegador que las creó. La Fase 10 habilita la carga de ejemplos para la demostración.
 
-4 usuarios y al menos 10 OT que cubran todos los estados, con historial, informes y adjuntos simulados coherentes. Incluir al menos 4 cerradas con distintas duraciones por etapa, una fuera de plazo, una devuelta, una con recepción no conforme y esperas por distintos motivos. Sus fechas se calculan respecto del momento en que se generan. Los dos técnicos quedan disponibles y con distinta carga activa. Usan activos que existan en el Excel; si uno ya no está, su OT se omite. El colonoscopio `ENDO-020` debe quedar sin OT activa, para el guion de demostración.
+4 usuarios y al menos 10 OT, con historial, informes y adjuntos simulados coherentes. Incluir al menos 4 cerradas con recepción conforme y distintas duraciones por etapa, una fuera de plazo, una devuelta por jefatura, una en proceso por recepción no conforme y esperas por distintos motivos, incluido repuesto. Las fechas se calculan al generar los ejemplos. Los dos técnicos quedan disponibles y con distinta carga activa. Los ejemplos usan activos del Excel y omiten los que hayan salido del inventario. Los colonoscopios `ENDO-018` y `ENDO-020` quedan disponibles para las pruebas manuales del guion.
 
 Si la rama `datos` no tiene OT, se muestran localmente; la jefatura conectada puede guardarlas una sola vez en el repositorio.
 
@@ -564,6 +567,7 @@ config/
 │   ├── github.js       # Lectura y escritura con la API de GitHub
 │   ├── auth.js         # Sesión y control de rol
 │   ├── workflow.js     # Estados, plazos, liberación, cierre y notificaciones
+│   ├── informe.js      # Campos y validaciones del informe técnico
 │   ├── ui.js           # Componentes compartidos
 │   ├── servicio.js
 │   ├── jefe.js
@@ -581,8 +585,8 @@ config/
 - [x] **Fase 2 – Apertura de OT:** vista del servicio, "Mis solicitudes", historial con fecha y hora, y notificaciones.
   *Listo cuando:* cada equipo muestra las fallas de su familia, se abre una OT en 3 clics, con hora de apertura, el equipo queda como "No usar" y no se puede duplicar.
 - [x] **Fase 3 – Asignación:** tabla de OT, ficha del activo, prioridad, disponibilidad y carga de técnicos, y responsable.
-  *Listo cuando:* en la pantalla principal de la jefatura solo aparecen equipos con OT activa. La jefatura ve la carga de cada técnico, asigna una OT, la carga se actualiza y la asignación queda en el historial.
-- [ ] **Fase 4 – Informe técnico:** esperas con motivo, informe completo, adjuntos y envío a aprobación.
+  *Listo cuando:* en la pantalla principal de la jefatura solo aparecen equipos con OT activa. Para un equipo sin garantía vigente, jefatura puede asignar la OT, se actualiza la carga del técnico y la asignación queda en el historial. Para un equipo en garantía, se bloquea la asignación y se abre la ficha de Contrato y SLA con el aviso y el contacto.
+- [x] **Fase 4 – Informe técnico:** inicio, esperas con motivo, reanudación, borrador, adjuntos locales y envío a aprobación. Implementada, pendiente de verificación funcional por el autor.
   *Listo cuando:* no se puede enviar sin los campos obligatorios ni con calibración vencida.
 - [ ] **Fase 5 – Validación y liberación:** lista de verificación, devolución, firma de la jefatura y liberación.
   *Listo cuando:* el equipo solo se libera con documentación completa y firma, y la OT queda *Por recepcionar*.
@@ -599,8 +603,15 @@ config/
 
 ## 12. Guion de demostración
 
+### Prueba de garantía
+
+1. Como `endoscopia`, busca por serie `SG-COL-944151-20` y reporta **Sin imagen** en el colonoscopio `ENDO-020` (Olympus CF-HQ190L). Según el Excel, su garantía vence el **28-05-2027**.
+2. Como `jefe`, abre la OT y comprueba que **Asignar** esté deshabilitado, que aparezca el aviso amarillo y que **Contrato y SLA** esté abierto con el contacto registrado.
+
+### Flujo completo de una OT
+
 1. Restablecer los datos locales y conectar el navegador con la clave.
-2. Ingresar como `endoscopia` y reportar *"Sin imagen"* en el colonoscopio `ENDO-020` (Olympus CF-HQ190L).
+2. Ingresar como `endoscopia` y reportar **Sin imagen** en el colonoscopio `ENDO-018` (PENTAX Medical EC38-i10F, serie `SG-COL-497887-18`), cuya garantía venció.
 3. En otra pestaña, ingresar como `jefe`, revisar la ficha y el contrato, y asignar la OT a `tecnico1`.
 4. Como `tecnico1`, iniciar la OT y completar el informe, usando un repuesto compatible y adjuntando un certificado de calibración simulado.
 5. Como `endoscopia`, comprobar que el equipo aparece **"No usar: falta validación"**.
@@ -608,3 +619,10 @@ config/
 7. Como `endoscopia`, abrir **"Por recepcionar"**, registrar nombre y cargo, marcar **Conforme** y firmar. La OT se cierra y el equipo aparece **"Disponible para uso clínico"**.
 8. Como `jefe`, mostrar los tiempos por etapa, el descuento de repuestos y, si está disponible, el dashboard.
 9. Mostrar en GitHub la carpeta de la OT en `OT's cerradas` y consultarla desde otro navegador, sin clave.
+
+### Prueba de contrato vencido
+
+Usa la OT del colonoscopio `ENDO-018`, asociado al contrato `CT-2021-003` en el Excel.
+
+- Como `jefe`, en **Contrato y SLA** deben aparecer el ID del contrato, el proveedor, el contacto y **Situación: Vencido · 30-05-2022**.
+- Como técnico responsable, el detalle debe mostrar el proveedor y el contrato **Vencido** con sus fechas. La cobertura y las exclusiones se muestran cuando el contrato está vigente.

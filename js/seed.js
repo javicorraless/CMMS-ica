@@ -45,7 +45,7 @@ function crearDemo(equipos) {
     const [, asignacion, inicio, informeEn, liberacionEn, cierre] = horas;
     if (responsableId) agregar('Asignada', asignacion, 'jefe');
     if (inicio !== undefined) agregar('En proceso', inicio, responsableId);
-    if (indice === 3) agregar('En espera', informeEn, responsableId, 'Pendiente de diagnóstico externo.', 'Proveedor o servicio externo');
+    if (indice === 3) agregar('En espera', informeEn, responsableId, 'Pendiente de diagnóstico externo.', 'Escalado a proveedor o servicio externo');
     if (motivo) {
       agregar('En espera', inicio + 0.25, responsableId, 'Pendiente de repuesto.', motivo);
       agregar('En proceso', informeEn - 0.25, responsableId);

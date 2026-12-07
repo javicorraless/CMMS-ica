@@ -10,11 +10,11 @@
   <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script defer src="js/seed.js"></script>
   <script defer src="js/fallas.js"></script>
-  <script defer src="js/workflow.js?v=2"></script>
-  <script defer src="js/store.js"></script>
+  <script defer src="js/workflow.js?v=4"></script>
+  <script defer src="js/store.js?v=4"></script>
   <script defer src="js/auth.js"></script>
-  <script defer src="js/servicio.js?v=3"></script>
-  <script defer src="js/ui.js?v=3"></script>
+  <script defer src="js/servicio.js?v=4"></script>
+  <script defer src="js/ui.js?v=4"></script>
 </head>
 <body data-rol="servicio">
   <header class="barra">
@@ -57,7 +57,10 @@
     </section>
     <dialog id="reporte" class="reporte rounded-3" aria-labelledby="titulo-reporte">
       <form id="form-reporte">
-        <h2 id="titulo-reporte" class="h4">Reportar falla</h2>
+        <div class="d-flex align-items-center justify-content-between gap-2">
+          <h2 id="titulo-reporte" class="h4 mb-0">Reportar falla</h2>
+          <button type="button" class="btn-close p-2 small" data-cancelar-reporte aria-label="Cancelar reporte"></button>
+        </div>
         <p id="equipo-reporte"></p>
         <fieldset>
           <legend class="h6">Selecciona la falla</legend>
@@ -67,7 +70,7 @@
         <textarea id="comentario-falla" class="form-control" rows="2"></textarea>
         <p id="error-reporte" class="alert alert-danger mt-3 mb-0" role="alert" hidden></p>
         <div class="d-flex flex-wrap justify-content-end gap-2 mt-3">
-          <button id="cancelar-reporte" type="button" class="btn btn-outline-secondary">Cancelar</button>
+          <button type="button" class="btn btn-outline-secondary" data-cancelar-reporte>Cancelar</button>
           <button id="enviar-reporte" type="submit" class="btn btn-primary" disabled>Enviar</button>
         </div>
       </form>
