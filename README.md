@@ -24,6 +24,7 @@ Liberación y cierre son hitos distintos. Cada etapa se cronometra por separado,
 - HTML5, CSS y **JavaScript puro** (sin frameworks ni proceso de compilación).
 - **Bootstrap 5** y Bootstrap Icons desde CDN.
 - **SheetJS** desde CDN, para leer el Excel.
+- **jsPDF** desde CDN, para generar la ficha en PDF de cada OT.
 - Datos maestros en `data/inventario.xlsx`; usuarios y OT de demostración en `js/seed.js`.
 - Historial de OT en el propio repositorio (rama `datos`), mediante la **API REST de GitHub** (sección 9.4).
 - Borradores y modo sin conexión en `localStorage` e `IndexedDB`.
@@ -494,7 +495,7 @@ Cada OT se guarda como archivos en la rama `datos`, separada de la rama `main` q
 ```text
 OT's Correctivas/
 └── OT 0001/
-    ├── OT 0001.md      # Ficha legible, se ve directamente en GitHub
+    ├── OT 0001.pdf     # Ficha en PDF, se ve directamente en GitHub
     ├── OT 0001.json    # Los mismos datos, para la página
     └── adjuntos/       # Certificados de calibración y firmas
 OT's cerradas/
@@ -513,7 +514,7 @@ config/
 | Recepción conforme | La carpeta completa pasa a `OT's cerradas` |
 | Anulación | La carpeta pasa a `OT's cerradas`, marcada como *Anulada* |
 
-**Contenido de la ficha `OT 0001.md`**
+**Contenido de la ficha `OT 0001.pdf`**
 
 | Bloque | Datos | Desde |
 |---|---|---|
@@ -529,6 +530,7 @@ config/
 | Trazabilidad | Historial completo y tiempos por etapa | Se completa en cada cambio |
 
 **Reglas de guardado**
+- La página genera el PDF en el navegador, con las firmas como imágenes, y lo guarda junto al `.json` en el mismo *commit*. El `.json` es el que lee la página; el PDF es solo la ficha para consulta y auditoría.
 - Cada etapa genera un solo *commit*, con un mensaje como `OT 0001: Asignada a tecnico1`. El historial de *commits* conserva las versiones anteriores.
 - El traslado a `OT's cerradas` se hace en el mismo *commit* de cierre.
 - Si otro navegador guardó antes, se vuelven a leer los datos y se reintenta; no se sobrescriben cambios ajenos. Dos OT nunca comparten número.
