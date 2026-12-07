@@ -605,30 +605,7 @@ config/
 8. Como `jefe`, mostrar los tiempos por etapa, el descuento de repuestos y, si está disponible, el dashboard.
 9. Mostrar en GitHub la carpeta de la OT en `OT's cerradas` y consultarla desde otro navegador, sin clave.
 
-## 13. Ejecución y publicación
-
-**Repositorio:** ya está creado y Codex trabaja conectado a él. **Todos los *commit* y *push* los realiza el autor.**
-
-1. Codex implementa una fase y explica cómo probarla.
-2. El autor la prueba en su computador y revisa los cambios.
-3. El autor hace *commit* y *push*, y comprueba la página publicada.
-
-Los *commits* que genera la propia página al guardar una OT en la rama `datos` (sección 9.4) son parte de su funcionamiento y no los ejecuta Codex.
-
-**Local:** en la carpeta del repositorio, ejecutar `python -m http.server` y abrir `http://localhost:8000`. Abrir `index.html` con doble clic no permite leer el Excel. Requiere internet para cargar las librerías.
-
-**GitHub Pages:**
-1. Comprobar que el repositorio es **público** y que `index.html` está en la raíz de la rama `main`.
-2. Ir a *Settings → Pages*.
-3. En *Build and deployment*, elegir *Deploy from a branch*, rama `main`, carpeta `/ (root)`.
-4. Guardar, esperar la publicación y copiar la URL al inicio de este README.
-
-**Historial de OT:**
-1. Crear en el repositorio la rama `datos`.
-2. En GitHub, ir a *Settings → Developer settings → Personal access tokens → Fine-grained tokens* y crear la clave descrita en la sección 9.4.
-3. En la página, elegir **"Conectar con GitHub"** y pegar la clave.
-
-## 14. Limitaciones y mejoras futuras
+## 13. Limitaciones y mejoras futuras
 
 - Sin seguridad real: usuarios y contraseñas son visibles en el código.
 - La separación de datos por vista es solo visual: el Excel publicado puede descargarse completo.
