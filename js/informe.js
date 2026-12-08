@@ -26,9 +26,6 @@ const informeTecnico = (() => {
     ['numeroCertificado', 'N° de certificado'], ['fechaCalibracion', 'Fecha de calibración', 'date'],
     ['vencimientoCalibracion', 'Vencimiento de calibración', 'date']
   ];
-  const camposCosto = [
-    ['manoObra', 'Costo de mano de obra ($)'], ['servicioExterno', 'Costo de servicio externo ($)']
-  ];
 
   function calendario(fecha) {
     const dos = numero => String(numero).padStart(2, '0');
@@ -104,20 +101,8 @@ const informeTecnico = (() => {
       }
     }
     informe.repuestos = validarRepuestos(datos.repuestos, catalogo);
-    if (informe.repuestos.length) {
-      const costos = {};
-      for (const [campo, etiqueta] of camposCosto) {
-        if (!numero(datos.costos[campo]) || !Number.isSafeInteger(Number(datos.costos[campo])) || Number(datos.costos[campo]) < 0) {
-          throw new Error(`Ingresa un valor en pesos para «${etiqueta}».`);
-        }
-        costos[campo] = Number(datos.costos[campo]);
-      }
-      costos.repuestos = informe.repuestos.reduce((total, repuesto) => total + repuesto.costo, 0);
-      costos.total = costos.manoObra + costos.servicioExterno + costos.repuestos;
-      informe.costos = costos;
-    } else {
-      informe.costos = null;
-    }
+    const costoRepuestos = informe.repuestos.reduce((total, repuesto) => total + repuesto.costo, 0);
+    informe.costos = informe.repuestos.length ? { repuestos: costoRepuestos, total: costoRepuestos } : null;
     return informe;
   }
 
@@ -138,5 +123,5 @@ const informeTecnico = (() => {
     });
   }
 
-  return { campos, camposEquipo, camposCosto, opcionesCumplimiento, textoVeredicto, nombresInstrumentos, calendario, validar };
+  return { campos, camposEquipo, opcionesCumplimiento, textoVeredicto, nombresInstrumentos, calendario, validar };
 })();

@@ -99,10 +99,14 @@ body {
 .dato-ot > * { margin: 0; padding: .5rem .65rem; }
 .dato-ot dt { background: #edf4fc; color: var(--azul-cabecera); }
 .seccion-ot { margin-block: 1.5rem; }
+.seccion-ot * {
+  font-weight: 400 !important;
+}
 .seccion-ot-titulo {
   border-bottom: 1px solid var(--borde);
   color: var(--azul-cabecera);
   font-size: 1.125rem;
+  font-weight: 700 !important;
   padding-bottom: .5rem;
   margin-bottom: .875rem;
 }

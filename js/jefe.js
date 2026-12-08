@@ -284,8 +284,10 @@ async function prepararJefatura() {
       ])] : []),
       contrato, activo
     ] : [activo, contrato];
-    detalle.replaceChildren(cabecera, fichaOT, acciones, ...fichas,
-      historialOT(ot), bloque('Informe', resumenInforme(ot.informe, nombres)));
+    const informe = bloque('Informe técnico');
+    if (ot.informe) informe.append(seccionFallaReportada(ot));
+    informe.append(resumenInforme(ot.informe, nombres));
+    detalle.replaceChildren(cabecera, fichaOT, acciones, ...fichas, historialOT(ot), informe);
   }
 
   function cargaTecnico(tecnico) {

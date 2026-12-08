@@ -172,6 +172,7 @@ La jefatura **no abre OT ni da la recepción conforme**.
 - Consultar el proveedor y la vigencia del contrato. La cobertura y las exclusiones aparecen cuando el contrato está vigente.
 - **Guardar borrador** conserva el informe y sus adjuntos en el navegador. **Enviar a aprobación** valida el informe, pasa la OT a **Por aprobar** y notifica a jefatura (sección 7).
 - Después de enviarlo, el informe no se puede editar, salvo devolución.
+- En jefatura, el apartado **Informe técnico** muestra el informe enviado con las mismas siete secciones de la vista técnica y permite descargar los certificados adjuntos.
 
 ### 4.6 Ficha del activo (jefatura)
 
@@ -296,7 +297,7 @@ Los plazos son valores propuestos para la demostración; ajustar según la pauta
 | Identificación de Instrumento o Simulador | Nombre tomado del catálogo, marca, modelo, serie, N° de certificado, fecha de calibración y vencimiento. Aparece debajo de **Cumplimiento** de la prueba | Un registro por cada aparición de **calibrado** o **calibrada** en **Simulador o material** |
 | Certificado de calibración | Archivo adjunto por cada instrumento o simulador requerido | Si la prueba lo requiere |
 | Tiempos | Inicio y término de la intervención, horas-hombre con flechas para subir o bajar de a 0,5 h. El sistema calcula las esperas | ✔ |
-| Costos | Mano de obra, repuestos, servicio externo, total | Si se usaron repuestos |
+| Costos | Total de repuestos calculado con la cantidad y el costo unitario del catálogo | Si se usaron repuestos |
 | Veredicto final | Equipo operativo / Equipo operativo con observaciones / Equipo fuera de servicio / Equipo propuesto para baja | ✔ |
 | Observaciones | Observaciones y recomendaciones | — |
 

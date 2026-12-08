@@ -4,12 +4,6 @@ function botonTecnico(texto, clase = 'btn-outline-primary') {
   return boton;
 }
 
-function seccionOT(titulo, ...contenido) {
-  const seccion = elemento('section', undefined, 'seccion-ot');
-  seccion.append(elemento('h3', titulo, 'seccion-ot-titulo'), ...contenido);
-  return seccion;
-}
-
 function campoTecnico(contenedor, [nombre, etiqueta, tipo = 'text'], valor = '') {
   const etiquetaCampo = elemento('label', undefined, 'd-block');
   etiquetaCampo.append(elemento('span', etiqueta, 'form-label'));
@@ -398,25 +392,15 @@ function formularioInforme(ot, catalogo, catalogoPruebas, tecnicos, guardar) {
     repuestos.agregar.disabled = true;
     repuestos.bloque.append(elemento('p', 'Sin repuestos compatibles en el inventario.', 'mb-0 mt-2'));
   }
-  const costos = elemento('div', undefined, 'row row-cols-1 row-cols-sm-2 g-2 mb-3');
-  const controlesCosto = controlesInforme(costos, informeTecnico.camposCosto.map(campo => [...campo, 'number']),
-    borrador.costos ?? {});
-  for (const control of Object.values(controlesCosto)) {
-    control.min = '0';
-    control.step = '1';
-  }
   const total = elemento('p', undefined, 'mt-3 mb-0');
-  costos.append(total);
   function actualizarCostos() {
     const filas = repuestos.leer();
-    costos.classList.toggle('d-none', !filas.length);
+    total.hidden = !filas.length;
     const insumos = filas.reduce((suma, fila) =>
       suma + (catalogo.find(item => item.codigo === fila.codigo)?.costoUnitario ?? 0) * (Number(fila.cantidad) || 0), 0);
-    const otros = Object.values(controlesCosto).reduce((suma, control) => suma + (Number(control.value) || 0), 0);
-    total.textContent = `Total estimado ${moneda.format(otros + insumos)}`;
+    total.textContent = `Total de repuestos ${moneda.format(insumos)}`;
   }
   formulario.addEventListener('input', actualizarCostos);
-  repuestos.agregar.addEventListener('click', actualizarCostos);
   actualizarCostos();
   const veredicto = controles.veredicto.closest('label');
   for (const opcion of controles.veredicto.options) {
@@ -431,7 +415,7 @@ function formularioInforme(ot, catalogo, catalogoPruebas, tecnicos, guardar) {
   formulario.append(
     seccionOT('2. Diagnóstico técnico', diagnostico),
     seccionOT('3. Trabajos realizados', trabajos.bloque),
-    seccionOT('4. Materiales y repuestos utilizados', repuestos.bloque, costos),
+    seccionOT('4. Materiales y repuestos utilizados', repuestos.bloque, total),
     seccionOT('5. Verificación técnica y Seguridad',
       elemento('h4', 'Pruebas funcionales realizadas', 'h6 mb-3'),
       ...(pruebasDisponibles.size ? [pruebasCatalogo.bloque] : []),
@@ -468,8 +452,7 @@ function formularioInforme(ot, catalogo, catalogoPruebas, tecnicos, guardar) {
           ({ ...fila, medido: datosSeguridad.mediciones[indice].medido })) },
         pruebasCatalogo: pruebas.map(item => item.datos),
         equipoVerificacion: verificaciones.map(item => item.valores),
-        repuestos: repuestos.leer(),
-        costos: valoresTecnicos(controlesCosto)
+        repuestos: repuestos.leer()
       },
       archivos: verificaciones.map(item => item.archivo)
     };
@@ -537,9 +520,7 @@ async function prepararTecnico() {
       par.append(celdas[indice], celdas[indice + 1]);
       identificacion.append(par);
     }
-    const descripcion = seccionOT('1. Falla reportada por el usuario',
-      elemento('p', ot.falla, 'fw-semibold mb-1 text-break'));
-    if (ot.comentario) descripcion.append(elemento('p', ot.comentario, 'mb-0 text-break comentario-ot'));
+    const descripcion = seccionFallaReportada(ot);
     const cobertura = elemento('details', undefined, 'contexto-ot');
     cobertura.append(elemento('summary', 'Garantía y contrato'), fichaDatos([
         ['Garantía', `${local <= equipo.garantiaHasta ? 'Vigente' : 'Vencida'} · ${fechaVisible(equipo.garantiaHasta)}`],
@@ -601,7 +582,7 @@ async function prepararTecnico() {
         .some(modelo => modelo.trim() === equipo.modelo));
       contenido.append(formularioInforme(ot, catalogo, pruebasPorFamilia.get(equipo.familia), tecnicos, guardar));
     } else if (ot.informe) {
-      contenido.append(resumenInforme(ot.informe, usuarios, seccionOT));
+      contenido.append(resumenInforme(ot.informe, usuarios));
     }
     if (!dialogo.open) dialogo.showModal();
   }
