@@ -74,9 +74,25 @@ const workflow = (() => {
     }
   }
 
+  function liberacionVigente(ot) {
+    if (!['Por recepcionar', 'Cerrada'].includes(ot.estado)) return null;
+    const firma = ot.liberaciones?.at(-1);
+    const paso = ot.historial.findLast(item => item.estadoNuevo === 'Por recepcionar' && item.estadoAnterior !== item.estadoNuevo);
+    return firma?.imagen && paso?.fecha === firma.fecha ? firma : null;
+  }
+
+  function enCorreccionPorRecepcion(ot) {
+    return ['En proceso', 'En espera'].includes(ot.estado) && ot.recepciones?.at(-1)?.conforme === false &&
+      ot.historial.findLast(paso => paso.estadoAnterior === 'Por recepcionar')?.estadoNuevo === 'En proceso';
+  }
+
   function actualizarOT({ ot, equipo, usuario, accion, datos, tecnicos }) {
     if (!estaActiva(ot)) throw new Error('La OT ya está cerrada o anulada.');
-    if (['iniciar', 'enviarInforme'].includes(accion) ||
+    if (accion === 'recepcionar') {
+      if (usuario?.rol !== 'servicio' || usuario.id !== ot.solicitanteId || equipo?.servicio !== usuario.servicio) {
+        throw new Error('Solo el servicio solicitante puede registrar la recepción.');
+      }
+    } else if (['iniciar', 'enviarInforme'].includes(accion) ||
         (['esperar', 'reanudar'].includes(accion) && usuario?.rol !== 'jefe')) {
       validarTecnico(ot, usuario);
     } else if (usuario?.rol !== 'jefe') {
@@ -144,11 +160,44 @@ const workflow = (() => {
         }] };
         break;
       }
+      case 'recordarRecepcion':
+        if (ot.estado !== 'Por recepcionar' || !liberacionVigente(ot)) {
+          throw new Error('Solo se puede recordar la recepción de una OT liberada.');
+        }
+        break;
+      case 'recepcionar': {
+        if (ot.estado !== 'Por recepcionar' || !liberacionVigente(ot)) {
+          throw new Error('La OT debe tener una liberación vigente para registrar la recepción.');
+        }
+        const nombreReceptor = datos.nombreReceptor?.trim();
+        const cargo = datos.cargo?.trim();
+        if (!nombreReceptor || !cargo) throw new Error('Ingresa el nombre y cargo de quien recibe.');
+        if (typeof datos.conforme !== 'boolean') throw new Error('Selecciona si la recepción es conforme.');
+        const conforme = datos.conforme;
+        if (!conforme && !comentario) throw new Error('Ingresa el motivo de la recepción no conforme.');
+        if (conforme && (datos.firmaValida !== true || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(datos.imagen ?? ''))) {
+          throw new Error('Dibuja la firma de recepción para cerrar la OT.');
+        }
+        paso.estadoNuevo = conforme ? 'Cerrada' : 'En proceso';
+        paso.responsableId = ot.responsableId;
+        paso.conforme = conforme;
+        cambios = {
+          recepciones: [...(ot.recepciones ?? []), {
+            usuarioId: usuario.id, nombreReceptor, cargo, fecha: paso.fecha,
+            conforme, comentario, imagen: conforme ? datos.imagen : null
+          }],
+          fechaCierre: conforme ? paso.fecha : null,
+          ...(!conforme ? { borradorInforme: ot.informe, revisionInforme: null } : {})
+        };
+        break;
+      }
       case 'asignar': {
         if (garantiaVigente(equipo)) throw new Error('Este equipo está en garantía. Evaluar con proveedor');
         const tecnico = tecnicos.find(item => item.id === datos.responsableId);
         if (!tecnico || tecnico.disponibilidad !== 'Disponible') throw new Error('Selecciona un técnico disponible.');
-        if (ot.responsableId === tecnico.id) throw new Error('Ese técnico ya es el responsable.');
+        if (ot.responsableId === tecnico.id && !enCorreccionPorRecepcion(ot)) {
+          throw new Error('Ese técnico ya es el responsable.');
+        }
         paso.responsableAnteriorId = ot.responsableId;
         paso.responsableId = tecnico.id;
         paso.estadoNuevo = ot.estado === 'Abierta' ? 'Asignada' : ot.estado;
@@ -223,19 +272,26 @@ const workflow = (() => {
       const esSolicitante = usuario.id === ot.solicitanteId;
       const avisaJefatura = usuario.rol === 'jefe' &&
         cambioEstado && (apertura || paso.estadoNuevo === 'Por aprobar' || paso.estadoAnterior === 'Por recepcionar');
-      const avisaTecnico = usuario.rol === 'tecnico' && ['asignar', 'devolver'].includes(paso.accion) &&
+      const avisaTecnico = usuario.rol === 'tecnico' &&
+        (['asignar', 'devolver'].includes(paso.accion) || (paso.accion === 'recepcionar' && paso.conforme === false)) &&
         paso.responsableId === usuario.id;
-      const avisaServicio = esSolicitante && (cambioEstado || paso.accion === 'condicion');
+      const avisaServicio = esSolicitante && (cambioEstado || ['condicion', 'recordarRecepcion'].includes(paso.accion));
       if (!avisaServicio && !avisaJefatura && !avisaTecnico) return [];
       let mensaje = apertura
         ? (esSolicitante ? 'Solicitud registrada' : 'Nueva solicitud de mantenimiento')
         : paso.estadoNuevo;
       if (avisaTecnico) mensaje = paso.responsableAnteriorId ? 'OT reasignada a ti' : 'OT asignada a ti';
+      if (avisaTecnico && paso.accion === 'asignar' && paso.responsableAnteriorId === paso.responsableId) {
+        mensaje = 'Responsable confirmado para corregir la recepción no conforme';
+      }
       if (paso.accion === 'devolver') {
         const aviso = avisaTecnico ? 'OT devuelta para corrección' : 'OT devuelta al técnico';
         mensaje = [aviso, paso.motivoDevolucion, avisaTecnico ? paso.comentario : ''].filter(Boolean).join(' · ');
       }
       if (paso.accion === 'liberar') mensaje = 'Equipo liberado para entrega · pendiente de recepción';
+      if (paso.accion === 'recordarRecepcion') mensaje = 'Recordatorio de jefatura: recepción pendiente';
+      if (paso.accion === 'recepcionar') mensaje = paso.conforme ? 'Recepción conforme · OT cerrada'
+        : 'Recepción no conforme';
       if (paso.accion === 'condicion') {
         mensaje = paso.condicionUso === 'Operativo con falla'
           ? `Usar con precaución: ${paso.indicacionesUso}` : 'No usar: equipo fuera de servicio';
@@ -248,7 +304,8 @@ const workflow = (() => {
   }
 
   return {
-    abrir, garantiaVigente, estaActiva, estaAtrasada, enEvaluacion, actualizarOT, validarDisponibilidad, listarPlazos,
+    abrir, garantiaVigente, estaActiva, estaAtrasada, enEvaluacion, liberacionVigente, enCorreccionPorRecepcion,
+    actualizarOT, validarDisponibilidad, listarPlazos,
     etapasCarga, motivosAusencia, motivosEspera, motivosDevolucion, declaracionLiberacion, validarTecnico, inicioEtapa, tiemposPorEstado, notificaciones
   };
 })();

@@ -537,10 +537,10 @@ async function prepararTecnico() {
       ]));
     detalles.classList.add('contexto-ot');
     contenido.replaceChildren(identificacion, cobertura, detalles, descripcion);
-    const ultimoCambio = ot.historial.findLast(paso => ['devolver', 'enviarInforme'].includes(paso.accion));
-    if (ultimoCambio?.accion === 'devolver') {
+    const ultimoCambio = ot.historial.findLast(paso => ['devolver', 'enviarInforme', 'recepcionar'].includes(paso.accion));
+    if (ultimoCambio?.accion === 'devolver' || (ultimoCambio?.accion === 'recepcionar' && ultimoCambio.conforme === false)) {
       const aviso = elemento('div', undefined, 'alert alert-warning');
-      aviso.append(elemento('h3', 'Devolución de jefatura', 'h6'));
+      aviso.append(elemento('h3', ultimoCambio.accion === 'devolver' ? 'Devolución de jefatura' : 'Recepción no conforme', 'h6'));
       if (ultimoCambio.motivoDevolucion) aviso.append(elemento('p', ultimoCambio.motivoDevolucion, 'mb-1 text-break'));
       aviso.append(elemento('p', ultimoCambio.comentario, 'mb-0 text-break comentario-ot'));
       descripcion.before(aviso);

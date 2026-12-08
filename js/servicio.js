@@ -92,17 +92,19 @@ function prepararServicio(equipos, actualizar) {
 
   const verEquipos = document.querySelector('#ver-equipos');
   const verSolicitudes = document.querySelector('#ver-solicitudes');
-  function cambiarVista(mostrarEquipos) {
-    verEquipos.setAttribute('aria-pressed', mostrarEquipos);
-    verSolicitudes.setAttribute('aria-pressed', !mostrarEquipos);
-    document.querySelector('#vista-equipos').hidden = !mostrarEquipos;
-    document.querySelector('#vista-solicitudes').hidden = mostrarEquipos;
+  const pestanas = { equipos: verEquipos, solicitudes: verSolicitudes, recepciones: document.querySelector('#ver-recepciones') };
+  function cambiarVista(vista) {
+    for (const [nombre, boton] of Object.entries(pestanas)) {
+      boton.setAttribute('aria-pressed', nombre === vista);
+      document.querySelector(`#vista-${nombre}`).hidden = nombre !== vista;
+    }
   }
-  verEquipos.addEventListener('click', () => cambiarVista(true));
-  verSolicitudes.addEventListener('click', () => cambiarVista(false));
+  for (const [nombre, boton] of Object.entries(pestanas)) boton.addEventListener('click', () => cambiarVista(nombre));
 
   const porId = new Map(equipos.map(equipo => [equipo.idActivo, equipo]));
   const tarjetasSolicitud = new Map();
+  const tarjetasRecepcion = new Map();
+  const recepciones = prepararRecepcion(actualizar, resultado);
   const filtros = document.querySelector('#filtros-solicitudes');
   const sinSolicitudes = document.querySelector('#sin-solicitudes');
   const normalizar = texto => texto.normalize('NFD').replace(/\p{M}/gu, '').trim().toLocaleLowerCase('es-CL');
@@ -166,6 +168,37 @@ function prepararServicio(equipos, actualizar) {
       return tarjeta;
     }));
     aplicarFiltros();
+    renderizarRecepciones(solicitudes);
+  }
+
+  function renderizarRecepciones(solicitudes) {
+    tarjetasRecepcion.clear();
+    const porRecibir = solicitudes.filter(ot => ot.estado === 'Por recepcionar');
+    document.querySelector('#cantidad-recepciones').textContent = porRecibir.length;
+    document.querySelector('#sin-recepciones').hidden = porRecibir.length > 0;
+    document.querySelector('#recepciones').replaceChildren(...porRecibir.map(ot => {
+      const equipo = porId.get(ot.idActivo);
+      const tarjeta = elemento('article', undefined, 'card card-body');
+      const titulo = elemento('h3', `${ot.folio} · ${equipo.nombre}`, 'h5');
+      titulo.tabIndex = -1;
+      tarjetasRecepcion.set(ot.id, titulo);
+      const firma = workflow.liberacionVigente(ot);
+      tarjeta.append(titulo, elemento('p', `${equipo.marca} · ${equipo.modelo} · Serie ${equipo.serie}`, 'mb-2'),
+        elemento('p', disponibilidad(equipo, ot), 'uso restringido text-break'),
+        fichaDatos([
+          ['Falla reportada', ot.falla], ['Veredicto', ot.informe?.veredicto ? `Equipo ${ot.informe.veredicto.toLocaleLowerCase('es-CL')}` : null],
+          ...(ot.informe?.resultado ? [['Resultado', ot.informe.resultado]] : []),
+          ['Observaciones', ot.informe?.observaciones],
+          ['Liberado por', firma?.nombre], ['Fecha de liberación', firma ? fechaHoraVisible(firma.fecha) : null]
+        ]));
+      if (firma) {
+        const boton = elemento('button', 'Registrar recepción', 'btn btn-primary align-self-start mt-2');
+        boton.type = 'button';
+        boton.addEventListener('click', () => recepciones.abrir(ot));
+        tarjeta.append(boton);
+      }
+      return tarjeta;
+    }));
   }
 
   function destinoSolicitud(id) {
@@ -173,7 +206,12 @@ function prepararServicio(equipos, actualizar) {
     return () => {
       const solicitud = tarjetasSolicitud.get(id);
       if (!solicitud) return;
-      cambiarVista(false);
+      if (tarjetasRecepcion.has(id)) {
+        cambiarVista('recepciones');
+        tarjetasRecepcion.get(id).focus();
+        return;
+      }
+      cambiarVista('solicitudes');
       if (solicitud.tarjeta.classList.contains('d-none')) {
         filtros.reset();
         aplicarFiltros();
@@ -184,4 +222,69 @@ function prepararServicio(equipos, actualizar) {
   }
 
   return { reportar, renderizarSolicitudes, destinoSolicitud };
+}
+
+function prepararRecepcion(actualizar, aviso) {
+  const dialogo = document.querySelector('#dialogo-recepcion');
+  const formulario = document.querySelector('#form-recepcion');
+  const cancelar = document.querySelector('#cancelar-recepcion');
+  const confirmar = document.querySelector('#confirmar-recepcion');
+  const error = document.querySelector('#error-recepcion');
+  const motivo = document.querySelector('#motivo-recepcion');
+  const firmaPanel = document.querySelector('#firma-recepcion');
+  const respuesta = formulario.elements.namedItem('conforme');
+  let ot;
+  let guardando = false;
+  const firma = recuadroFirma('Recuadro de firma de recepción', actualizarControles, () => guardando);
+  firmaPanel.append(firma.bloque);
+  function actualizarControles() {
+    const conforme = respuesta.value === 'si';
+    const noConforme = respuesta.value === 'no';
+    motivo.hidden = !noConforme;
+    firmaPanel.hidden = !conforme;
+    formulario.elements.namedItem('comentario').required = noConforme;
+    confirmar.disabled = guardando || !respuesta.value || (conforme && !firma.tieneFirma());
+  }
+  respuesta.addEventListener('change', () => {
+    if (respuesta.value !== 'si') firma.limpiar();
+    actualizarControles();
+  });
+  cancelar.addEventListener('click', () => dialogo.close());
+  dialogo.addEventListener('cancel', evento => { if (guardando) evento.preventDefault(); });
+  formulario.addEventListener('submit', async evento => {
+    evento.preventDefault();
+    if (confirmar.disabled) return;
+    const datos = Object.fromEntries(new FormData(formulario));
+    const conforme = datos.conforme === 'si';
+    guardando = cancelar.disabled = true;
+    error.hidden = true;
+    actualizarControles();
+    try {
+      await store.actualizarOT(ot.id, { longitud: ot.historial.length, fecha: ot.historial.at(-1)?.fecha },
+        'recepcionar', { ...datos, conforme, comentario: conforme ? '' : datos.comentario, imagen: conforme ? firma.imagen() : '' });
+      dialogo.close();
+      aviso.className = 'alert alert-success';
+      aviso.textContent = conforme ? `${ot.folio} cerrada por recepción conforme.`
+        : `${ot.folio} devuelta al Departamento de Ingeniería Clínica por recepción no conforme.`;
+      aviso.focus();
+      await actualizar().catch(mostrarError);
+    } catch (fallo) {
+      error.textContent = fallo.message;
+      error.hidden = false;
+    } finally {
+      guardando = cancelar.disabled = false;
+      actualizarControles();
+    }
+  });
+  return {
+    abrir(solicitud) {
+      ot = solicitud;
+      formulario.reset();
+      firma.limpiar();
+      error.hidden = true;
+      document.querySelector('#titulo-recepcion').textContent = `Recepción · ${ot.folio}`;
+      actualizarControles();
+      dialogo.showModal();
+    }
+  };
 }

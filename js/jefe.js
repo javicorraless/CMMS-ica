@@ -222,17 +222,37 @@ async function prepararJefatura() {
     for (const paso of ot.historial) {
       let titulo = paso.estadoNuevo;
       if (paso.accion === 'asignar') {
-        titulo = paso.responsableAnteriorId
+        titulo = paso.responsableAnteriorId === paso.responsableId
+          ? `Responsable confirmado: ${nombreUsuario(paso.responsableId)}`
+          : paso.responsableAnteriorId
           ? `Reasignación de ${nombreUsuario(paso.responsableAnteriorId)} a ${nombreUsuario(paso.responsableId)}`
           : `Asignada a ${nombreUsuario(paso.responsableId)}`;
       }
       if (paso.accion === 'prioridad') titulo = `Prioridad de ${paso.prioridadAnterior} a ${paso.prioridad}`;
       if (paso.accion === 'condicion') titulo = paso.condicionUso;
+      if (paso.accion === 'recordarRecepcion') titulo = 'Recordatorio de recepción';
+      if (paso.accion === 'recepcionar') titulo = paso.conforme ? 'Recepción conforme · Cerrada' : 'Recepción no conforme · En proceso';
       const nota = [paso.motivoDevolucion, paso.motivoEspera, paso.comentario, paso.indicacionesUso].filter(Boolean).join(' · ');
       lista.append(elemento('li', `${fechaHoraVisible(paso.fecha)} · ${nombreUsuario(paso.usuarioId)} · ${titulo}${nota ? ` · ${nota}` : ''}`, 'text-break mb-1'));
     }
     const tiempos = workflow.tiemposPorEstado(ot);
-    return bloque('Historial y tiempos', lista, ficha(etapas.map(([estado, etapa]) => [etapa, duracion(tiempos[estado] ?? 0)])));
+    const total = etapas.reduce((suma, [estado]) => suma + (tiempos[estado] ?? 0), 0);
+    const tiemposVisibles = etapas.map(([estado, etapa]) => [etapa, duracion(tiempos[estado] ?? 0)]);
+    tiemposVisibles.push([ot.estado === 'Cerrada' ? 'Tiempo total' : 'Tiempo transcurrido', duracion(total)]);
+    const noConformes = (ot.recepciones ?? []).filter(recepcion => recepcion.conforme === false).length;
+    tiemposVisibles.push(['Recepciones no conformes', noConformes]);
+    return bloque('Historial y tiempos', lista, ficha(tiemposVisibles));
+  }
+
+  function imprimirOT() {
+    const cerrados = [...detalle.querySelectorAll('details:not([open])')];
+    for (const bloque of cerrados) bloque.open = true;
+    document.body.classList.add('imprimir-ot');
+    window.addEventListener('afterprint', () => {
+      document.body.classList.remove('imprimir-ot');
+      for (const bloque of cerrados) bloque.open = false;
+    }, { once: true });
+    window.print();
   }
 
   function renderizarDetalle() {
@@ -259,11 +279,16 @@ async function prepararJefatura() {
       ['Estado', ot.estado], ['Prioridad', ot.prioridad], ['Falla', ot.falla],
       ['Comentario', ot.comentario], ['Solicitante', nombreUsuario(ot.solicitanteId)],
       ['Responsable', nombreUsuario(ot.responsableId)], ['Apertura', fechaHoraVisible(ot.fechaApertura)],
+      ...(ot.fechaCierre ? [['Cierre', fechaHoraVisible(ot.fechaCierre)]] : []),
       ['Plazo de inicio', fechaHoraVisible(ot.limiteInicio)], ['Plazo de cierre', fechaHoraVisible(ot.limiteCierre)],
       ['Disponibilidad clínica', disponibilidad(equipo, ot)],
       ['Equipos del mismo nombre en el servicio', datosPanel.equipos.filter(item => item.servicio === equipo.servicio && item.nombre === equipo.nombre).length]
     ]);
     const acciones = elemento('div', undefined, 'd-flex flex-wrap gap-2 my-3');
+    if (ot.estado === 'Cerrada') acciones.append(boton('Imprimir o guardar PDF', imprimirOT));
+    if (ot.estado === 'Por recepcionar' && workflow.liberacionVigente(ot)) {
+      acciones.append(boton('Recordar recepción', () => editarOT(ot, 'recordarRecepcion')));
+    }
     const porAprobar = ot.estado === 'Por aprobar';
     if (porAprobar) {
       acciones.append(boton('Devolver al técnico', () => editarOT(ot, 'devolver')),
@@ -311,7 +336,57 @@ async function prepararJefatura() {
       return registro;
     });
     detalle.replaceChildren(cabecera, fichaOT, acciones, ...fichas, historialOT(ot), informe);
+    const ultimaRecepcion = ot.recepciones?.at(-1);
+    if (ultimaRecepcion?.conforme === false && workflow.estaActiva(ot) && !workflow.liberacionVigente(ot)) {
+      const aviso = elemento('div', undefined, 'alert alert-warning');
+      aviso.append(
+        elemento('h3', 'OT devuelta por recepción no conforme', 'h6 mb-1'),
+        elemento('p', fechaHoraVisible(ultimaRecepcion.fecha), 'small mb-1'),
+        elemento('p', ultimaRecepcion.comentario, 'mb-0 text-break comentario-ot')
+      );
+      if (workflow.enCorreccionPorRecepcion(ot)) {
+        const reasignar = boton(ot.responsableId ? 'Reasignar' : 'Asignar',
+          () => editarOT(ot, 'asignar', datos.vigente), 'btn-outline-primary mt-2');
+        reasignar.disabled = bloqueaAsignacion;
+        aviso.append(reasignar);
+      }
+      cabecera.after(aviso);
+    }
     if (firmas.length) detalle.append(bloque('Liberaciones firmadas', ...firmas));
+    const recepciones = (ot.recepciones ?? []).map(recepcion => {
+      const registro = elemento('div', undefined, 'mb-3');
+      registro.append(ficha([
+        ['Recepción', recepcion.conforme ? 'Conforme' : 'No conforme'],
+        ['Fecha y hora', fechaHoraVisible(recepcion.fecha)], ['Recibido por', recepcion.nombreReceptor],
+        ['Cargo', recepcion.cargo], ...(recepcion.comentario ? [['Motivo', recepcion.comentario]] : [])
+      ]));
+      if (/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(recepcion.imagen ?? '')) {
+        const imagen = elemento('img', undefined, 'img-fluid border rounded');
+        imagen.alt = `Firma de recepción de ${recepcion.nombreReceptor}`;
+        imagen.src = recepcion.imagen;
+        registro.append(imagen);
+      }
+      return registro;
+    });
+    if (recepciones.length) detalle.append(bloque('Recepciones registradas', ...recepciones));
+    const asignaciones = [];
+    let devolucion = null;
+    for (const paso of ot.historial) {
+      if (paso.estadoAnterior === 'Por recepcionar' && paso.estadoNuevo === 'En proceso') devolucion = paso;
+      if (paso.estadoAnterior !== paso.estadoNuevo && paso.estadoNuevo === 'Por recepcionar') devolucion = null;
+      if (devolucion && paso.accion === 'asignar') {
+        asignaciones.push(ficha([
+          ['Cambio', paso.responsableAnteriorId === paso.responsableId ? 'Confirmación del responsable'
+            : paso.responsableAnteriorId ? 'Reasignación' : 'Asignación'],
+          ['Recepción no conforme', fechaHoraVisible(devolucion.fecha)],
+          ['Fecha y hora', fechaHoraVisible(paso.fecha)],
+          ['Registrado por', nombreUsuario(paso.usuarioId)],
+          ...(paso.responsableAnteriorId ? [['Responsable anterior', nombreUsuario(paso.responsableAnteriorId)]] : []),
+          ['Responsable luego de la recepción no conforme', nombreUsuario(paso.responsableId)]
+        ]));
+      }
+    }
+    if (asignaciones.length) detalle.append(bloque('Asignaciones tras recepción no conforme', ...asignaciones));
   }
 
   function cargaTecnico(tecnico) {
@@ -387,59 +462,14 @@ async function prepararJefatura() {
     acepta.type = 'checkbox';
     acepta.required = true;
     etiqueta.append(acepta, elemento('span', workflow.declaracionLiberacion));
-    const lienzo = elemento('canvas', undefined, 'firma-liberacion border rounded d-block mb-2');
-    lienzo.width = 720;
-    lienzo.height = 260;
-    lienzo.setAttribute('aria-label', 'Recuadro de firma de jefatura');
-    const contexto = lienzo.getContext('2d');
-    contexto.lineWidth = 3.5;
-    contexto.lineCap = 'round';
-    contexto.strokeStyle = contexto.fillStyle = '#123461';
-    let puntero = null;
-    let hayFirma = false;
-    const borrar = boton('Borrar', () => {
-      contexto.clearRect(0, 0, lienzo.width, lienzo.height);
-      hayFirma = false;
-      actualizarBoton();
-    });
+    const firma = recuadroFirma('Recuadro de firma de jefatura', actualizarBoton, () => guardando);
     prepararAccion(`Firmar y liberar · ${ot.folio}`, () => store.actualizarOT(ot.id, {
       longitud: ot.historial.length, fecha: ot.historial.at(-1)?.fecha
-    }, 'liberar', { aceptaDeclaracion: acepta.checked, imagen: hayFirma ? lienzo.toDataURL('image/png') : '' }));
+    }, 'liberar', { aceptaDeclaracion: acepta.checked, imagen: firma.imagen() }));
     guardar.textContent = 'Confirmar liberación';
-    campos.append(etiqueta, elemento('p', 'Dibuja tu firma con el mouse o con el dedo.', 'mb-1'), lienzo, borrar);
+    campos.append(etiqueta, firma.bloque);
     function actualizarBoton() {
-      guardar.disabled = guardando || !acepta.checked || !hayFirma;
-    }
-    function punto(evento) {
-      const rect = lienzo.getBoundingClientRect();
-      return [
-        (evento.clientX - rect.left) * lienzo.width / rect.width,
-        (evento.clientY - rect.top) * lienzo.height / rect.height
-      ];
-    }
-    lienzo.addEventListener('pointerdown', evento => {
-      if (guardando || puntero !== null || evento.button !== 0) return;
-      puntero = evento.pointerId;
-      lienzo.setPointerCapture(puntero);
-      const [x, y] = punto(evento);
-      contexto.beginPath();
-      contexto.arc(x, y, contexto.lineWidth / 2, 0, 2 * Math.PI);
-      contexto.fill();
-      contexto.beginPath();
-      contexto.moveTo(x, y);
-      hayFirma = true;
-      actualizarBoton();
-    });
-    lienzo.addEventListener('pointermove', evento => {
-      if (guardando || puntero !== evento.pointerId) return;
-      const [x, y] = punto(evento);
-      contexto.lineTo(x, y);
-      contexto.stroke();
-      contexto.beginPath();
-      contexto.moveTo(x, y);
-    });
-    for (const tipo of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-      lienzo.addEventListener(tipo, evento => { if (puntero === evento.pointerId) puntero = null; });
+      guardar.disabled = guardando || !acepta.checked || !firma.tieneFirma();
     }
     acepta.addEventListener('change', actualizarBoton);
     actualizarBoton();
@@ -459,15 +489,17 @@ async function prepararJefatura() {
     const titulos = {
       asignar: ot.responsableId ? 'Reasignar' : 'Asignar', prioridad: 'Cambiar prioridad',
       condicion: 'Definir condición de uso', anular: 'Anular OT', esperar: 'Poner en espera', reanudar: 'Reanudar',
-      devolver: 'Devolver al técnico'
+      devolver: 'Devolver al técnico', recordarRecepcion: 'Recordar recepción'
     };
     prepararAccion(`${titulos[accion]} · ${ot.folio}`, valores => store.actualizarOT(ot.id, {
       longitud: ot.historial.length, fecha: ot.historial.at(-1)?.fecha
     }, accion, valores));
     if (accion === 'asignar') {
       if (aviso) campos.append(elemento('p', 'Evaluar gestión con el proveedor', 'alert alert-warning'));
-      const candidatos = porCarga().filter(tecnico => tecnico.id !== ot.responsableId);
-      const seleccionar = campo('responsableId', 'Técnico responsable', [['', 'Selecciona un técnico'], ...candidatos.map(tecnico => [
+      const correccion = workflow.enCorreccionPorRecepcion(ot);
+      const candidatos = porCarga().filter(tecnico => correccion || tecnico.id !== ot.responsableId);
+      const etiqueta = correccion ? 'Responsable luego de la recepción no conforme' : 'Técnico responsable';
+      const seleccionar = campo('responsableId', etiqueta, [['', 'Selecciona un técnico'], ...candidatos.map(tecnico => [
         tecnico.id, `${tecnico.nombre} · ${tecnico.especialidad} · ${tecnico.disponibilidad} · Carga ${tecnico.total}`
       ])]);
       for (const opcion of seleccionar.options) {
@@ -490,6 +522,10 @@ async function prepararJefatura() {
     if (accion === 'devolver') {
       campo('motivoDevolucion', 'Motivo de devolución', [['', 'Selecciona un motivo'], ...pares(workflow.motivosDevolucion)]);
       campo('comentario', 'Comentario de devolución');
+    }
+    if (accion === 'recordarRecepcion') {
+      campos.append(elemento('p', 'Se enviará un recordatorio al servicio solicitante.'));
+      guardar.textContent = 'Enviar recordatorio';
     }
     if (accion === 'esperar') {
       campo('motivoEspera', 'Motivo de espera', [['', 'Selecciona un motivo'], ...pares(workflow.motivosEspera)]);

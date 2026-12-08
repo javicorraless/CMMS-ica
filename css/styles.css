@@ -79,6 +79,14 @@ body {
   background: white;
   cursor: crosshair;
 }
+@media print {
+  body.imprimir-ot { background: white; color: black; }
+  body.imprimir-ot > header,
+  body.imprimir-ot main > :not(#detalle-ot),
+  body.imprimir-ot #detalle-ot button { display: none !important; }
+  body.imprimir-ot #detalle-ot { width: 100%; }
+  body.imprimir-ot #detalle-ot img { max-height: 9rem; width: auto; object-fit: contain; }
+}
 .detalle-ot-tecnico {
   width: min(60rem, calc(100% - 1.5rem));
   padding: clamp(.875rem, 3vw, 2rem);

@@ -228,8 +228,13 @@ const store = (() => {
     const demo = leerDemo();
     const ordenes = filtrarInventario(demo, equipos).map(({ borradorInforme, ...ot }) => {
       if (usuario?.rol === 'servicio') return {
-        ...ot, informe: ot.informe && { veredicto: ot.informe.veredicto },
-        liberaciones: (ot.liberaciones ?? []).map(item => ({ imagen: Boolean(item.imagen) })),
+        ...ot, informe: ot.informe && {
+          veredicto: ot.informe.veredicto,
+          ...((ot.estado === 'Por recepcionar' || ot.estado === 'Cerrada') ? {
+            resultado: ot.informe.resultado, observaciones: ot.informe.observaciones
+          } : {})
+        },
+        liberaciones: (ot.liberaciones ?? []).map(item => ({ nombre: item.nombre, fecha: item.fecha, imagen: Boolean(item.imagen) })),
         recepciones: (ot.recepciones ?? []).map(item => ({ conforme: item.conforme, imagen: Boolean(item.imagen) }))
       };
       return usuario?.rol === 'tecnico' && usuario.id === ot.responsableId ? { ...ot, borradorInforme } : ot;
@@ -341,6 +346,10 @@ const store = (() => {
           adjuntosVerificados: await verificarCertificados(ot),
           firmaValida: await verificarFirma(datos.imagen)
         };
+      }
+      if (accion === 'recepcionar' && usuario?.rol === 'servicio' && usuario.id === ot.solicitanteId &&
+          equipo.servicio === usuario.servicio && ot.estado === 'Por recepcionar') {
+        datos = { ...datos, firmaValida: datos.conforme === true && await verificarFirma(datos.imagen) };
       }
       if (guardaInforme) {
         workflow.validarTecnico(ot, usuario);

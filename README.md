@@ -331,11 +331,13 @@ La gestión de OT con garantía o contrato vigente tendrá un flujo de proveedor
 1. En **"Por recepcionar"** ve el equipo (nombre, marca, modelo y serie), la falla reportada, el resultado, el veredicto, las observaciones y quién lo liberó y cuándo. No ve costos.
 2. Registra **nombre y cargo** de quien recibe.
 3. **Conforme:** firma en pantalla y la OT queda **Cerrada**.
-4. **No conforme:** escribe el motivo y la OT vuelve a **En proceso**. La liberación queda sin efecto; tras la corrección se requiere un nuevo envío a aprobación y una nueva firma de la jefatura.
+4. **No conforme:** escribe el motivo y confirma. Endoscopía ve **«OT devuelta al Departamento de Ingeniería Clínica por recepción no conforme»** y la OT vuelve a **En proceso**. La liberación queda sin efecto; tras la corrección se requiere un nuevo envío a aprobación y una nueva firma de la jefatura.
 
 - Si el veredicto es *Fuera de servicio* o *Propuesto para baja*, la recepción deja constancia de la entrega e información al servicio, y el equipo sigue como **No usar**.
 - Solo el servicio solicitante da la recepción. Si demora, la jefatura puede enviarle un recordatorio.
 - Las liberaciones y recepciones anteriores se conservan para auditoría.
+- Jefatura recibe una notificación y ve el aviso **«OT devuelta por recepción no conforme»** en el detalle de la OT, con fecha, hora y motivo. El aviso aparece hasta la nueva liberación. El registro sigue disponible en **Historial y tiempos** y **Recepciones registradas**.
+- Mientras la OT devuelta está **En proceso** o **En espera**, jefatura puede confirmar al técnico actual o asignar a otro desde **Responsable luego de la recepción no conforme**. El técnico designado recibe la notificación y puede continuar con el informe. La decisión aparece en **Asignaciones tras recepción no conforme**, debajo de **Recepciones registradas**.
 - Una OT cerrada no se edita. Puede imprimirse o guardarse como PDF con su historial, tiempos por etapa y ambas firmas.
 
 ## 8. Tiempos, indicadores y dashboard
@@ -605,7 +607,7 @@ config/
   *Listo cuando:* no se puede enviar sin los campos obligatorios ni con calibración vencida.
 - [x] **Fase 5 – Validación y liberación:** resumen de verificaciones, devolución, firma de la jefatura y liberación. Finalizada por el autor.
   *Listo cuando:* jefatura confirma la declaración y firma, el sistema vuelve a validar el informe y la OT queda *Por recepcionar*.
-- [ ] **Fase 6 – Recepción conforme y cierre:** vista "Por recepcionar", conforme o no conforme, cierre y tiempos por etapa en el detalle.
+- [x] **Fase 6 – Recepción conforme y cierre:** vista "Por recepcionar", conforme o no conforme, cierre y tiempos por etapa en el detalle. El autor verificó ambos recorridos y confirmó que la recepción conforme deja la OT **Cerrada**.
   *Listo cuando:* la OT solo se cierra con recepción conforme, un no conforme la devuelve y las seis etapas suman el tiempo total.
 - [ ] **Fase 7 – Historial en el repositorio:** conexión con clave, archivos por OT y traslado a `OT's cerradas`.
   *Listo cuando:* una OT creada en un navegador se ve en otro, su ficha cambia en cada etapa y al cerrarse cambia de carpeta.
@@ -641,6 +643,13 @@ config/
 2. Como `jefe`, abre **Informe técnico**, revisa **Verificaciones del sistema** y devuelve la OT con un motivo y un comentario. Como `tecnico1`, comprueba que puedes leerlos, corregir el borrador y reenviarlo conservando los adjuntos.
 3. Como `jefe`, abre **Firmar y liberar**. Comprueba que la confirmación queda deshabilitada sin firma y sin la declaración marcada. Marca la casilla, firma y confirma.
 4. Si el veredicto es operativo, como `endoscopia` comprueba que el aviso sea **Liberado para entrega: falta recepción conforme** y que la OT siga **Por recepcionar**.
+
+### Prueba local de la Fase 6
+
+1. Usa una OT liberada, como la OT 0015 si sigue **Por recepcionar**. Como `endoscopia`, comprueba que aparezca en **Por recepcionar** y abre **Registrar recepción**.
+2. Ingresa nombre y cargo, selecciona **No conforme** y prueba primero sin motivo. Completa el motivo y confirma. La OT vuelve a **En proceso**. Como `jefe`, verifica el aviso de devolución con fecha, hora y motivo. Como técnico, confirma que puedes ver el motivo, corregir y reenviar el informe. Como jefatura, vuelve a firmar y liberar.
+3. Como `endoscopia`, selecciona **Conforme**. Comprueba que se exige la firma y luego confirma con la firma dibujada. La OT queda **Cerrada** y desaparece de **Por recepcionar**. Si el veredicto es operativo, el equipo queda **Disponible para uso clínico**.
+4. Como `jefe`, abre la OT desde **Historial**. Revisa las seis etapas, el total desde apertura hasta cierre y el registro de las dos liberaciones y recepciones. Usa **Imprimir o guardar PDF** para revisar ambas firmas y los tiempos.
 
 ### Prueba de contrato vencido
 

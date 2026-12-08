@@ -16,6 +16,60 @@ function seccionOT(titulo, ...contenido) {
   return seccion;
 }
 
+function recuadroFirma(etiqueta, alCambiar, bloqueada) {
+  const lienzo = elemento('canvas', undefined, 'firma-liberacion border rounded d-block mb-2');
+  lienzo.width = 720;
+  lienzo.height = 260;
+  lienzo.setAttribute('aria-label', etiqueta);
+  const contexto = lienzo.getContext('2d');
+  contexto.lineWidth = 3.5;
+  contexto.lineCap = 'round';
+  contexto.strokeStyle = contexto.fillStyle = '#123461';
+  let puntero = null;
+  let hayFirma = false;
+  const borrar = elemento('button', 'Borrar', 'btn btn-outline-primary');
+  borrar.type = 'button';
+  borrar.addEventListener('click', limpiar);
+  function limpiar() {
+    if (bloqueada()) return;
+    contexto.clearRect(0, 0, lienzo.width, lienzo.height);
+    hayFirma = false;
+    alCambiar();
+  }
+  function punto(evento) {
+    const rect = lienzo.getBoundingClientRect();
+    return [(evento.clientX - rect.left) * lienzo.width / rect.width,
+      (evento.clientY - rect.top) * lienzo.height / rect.height];
+  }
+  lienzo.addEventListener('pointerdown', evento => {
+    if (bloqueada() || puntero !== null || evento.button !== 0) return;
+    puntero = evento.pointerId;
+    lienzo.setPointerCapture(puntero);
+    const [x, y] = punto(evento);
+    contexto.beginPath();
+    contexto.arc(x, y, contexto.lineWidth / 2, 0, 2 * Math.PI);
+    contexto.fill();
+    contexto.beginPath();
+    contexto.moveTo(x, y);
+    hayFirma = true;
+    alCambiar();
+  });
+  lienzo.addEventListener('pointermove', evento => {
+    if (bloqueada() || puntero !== evento.pointerId) return;
+    const [x, y] = punto(evento);
+    contexto.lineTo(x, y);
+    contexto.stroke();
+    contexto.beginPath();
+    contexto.moveTo(x, y);
+  });
+  for (const tipo of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    lienzo.addEventListener(tipo, evento => { if (evento.pointerId === puntero) puntero = null; });
+  }
+  const bloque = elemento('div');
+  bloque.append(elemento('p', 'Dibuja tu firma con el mouse o con el dedo.', 'mb-1'), lienzo, borrar);
+  return { bloque, limpiar, tieneFirma: () => hayFirma, imagen: () => hayFirma ? lienzo.toDataURL('image/png') : '' };
+}
+
 function seccionFallaReportada(ot) {
   const seccion = seccionOT('1. Falla reportada por el usuario',
     elemento('p', ot.falla, 'fw-semibold mb-1 text-break'));
@@ -38,11 +92,11 @@ function disponibilidad(equipo, ot) {
     case 'Por aprobar':
       return 'No usar: falta validación';
     case 'Por recepcionar':
-      return ot.liberaciones.at(-1)?.imagen && ['Operativo', 'Operativo con observaciones'].includes(ot.informe?.veredicto)
+      return workflow.liberacionVigente(ot) && ['Operativo', 'Operativo con observaciones'].includes(ot.informe?.veredicto)
         ? 'Liberado para entrega: falta recepción conforme'
         : 'No usar: falta recepción';
     case 'Cerrada':
-      return ot.liberaciones.at(-1)?.imagen && ot.recepciones.at(-1)?.conforme && ot.recepciones.at(-1)?.imagen
+      return workflow.liberacionVigente(ot) && ot.recepciones?.at(-1)?.conforme && ot.recepciones.at(-1)?.imagen
         && ['Operativo', 'Operativo con observaciones'].includes(ot.informe?.veredicto)
         ? 'Disponible para uso clínico'
         : 'No usar';

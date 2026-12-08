@@ -6,16 +6,16 @@
   <title>Equipos del servicio | CMMS San Gabriel</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-  <link rel="stylesheet" href="css/styles.css?v=4">
+  <link rel="stylesheet" href="css/styles.css?v=11">
   <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script defer src="js/seed.js"></script>
   <script defer src="js/seguridad.js"></script>
   <script defer src="js/fallas.js"></script>
-  <script defer src="js/workflow.js?v=9"></script>
-  <script defer src="js/store.js?v=10"></script>
+  <script defer src="js/workflow.js?v=12"></script>
+  <script defer src="js/store.js?v=11"></script>
   <script defer src="js/auth.js"></script>
-  <script defer src="js/servicio.js?v=6"></script>
-  <script defer src="js/ui.js?v=31"></script>
+  <script defer src="js/servicio.js?v=8"></script>
+  <script defer src="js/ui.js?v=32"></script>
 </head>
 <body data-rol="servicio">
   <header class="barra">
@@ -32,6 +32,9 @@
       <div class="d-flex flex-wrap gap-1 gap-sm-2" role="group" aria-label="Vista del servicio">
         <button type="button" id="ver-equipos" class="btn btn-outline-primary px-2 px-sm-3" aria-pressed="true" aria-controls="vista-equipos">Equipos</button>
         <button type="button" id="ver-solicitudes" class="btn btn-outline-primary px-2 px-sm-3" aria-pressed="false" aria-controls="vista-solicitudes">Mis solicitudes</button>
+        <button type="button" id="ver-recepciones" class="btn btn-outline-primary px-2 px-sm-3" aria-pressed="false" aria-controls="vista-recepciones">
+          Por recepcionar <span id="cantidad-recepciones" class="badge text-bg-secondary">0</span>
+        </button>
       </div>
       <details id="notificaciones" class="ms-auto" hidden>
         <summary class="btn btn-warning px-2 px-sm-3">
@@ -92,6 +95,39 @@
       <p id="sin-solicitudes" role="status">No tienes solicitudes registradas.</p>
       <div id="solicitudes" class="equipos"></div>
     </section>
+    <section id="vista-recepciones" aria-labelledby="titulo-recepciones" hidden>
+      <h2 id="titulo-recepciones" class="h4">Por recepcionar</h2>
+      <p id="sin-recepciones" role="status">No tienes equipos por recepcionar.</p>
+      <div id="recepciones" class="equipos"></div>
+    </section>
+    <dialog id="dialogo-recepcion" class="reporte rounded-3" aria-labelledby="titulo-recepcion">
+      <form id="form-recepcion">
+        <h2 id="titulo-recepcion" class="h4"></h2>
+        <label class="form-label d-block">Nombre de quien recibe
+          <input name="nombreReceptor" class="form-control" required>
+        </label>
+        <label class="form-label d-block">Cargo
+          <input name="cargo" class="form-control" required>
+        </label>
+        <label class="form-label d-block">Recepción
+          <select name="conforme" class="form-select" required>
+            <option value="">Selecciona una opción</option>
+            <option value="si">Conforme</option>
+            <option value="no">No conforme</option>
+          </select>
+        </label>
+        <div id="motivo-recepcion" hidden>
+          <label for="comentario-recepcion" class="form-label">Motivo de la recepción no conforme</label>
+          <textarea id="comentario-recepcion" name="comentario" class="form-control" rows="3"></textarea>
+        </div>
+        <div id="firma-recepcion" hidden></div>
+        <p id="error-recepcion" class="alert alert-danger mt-3" role="alert" hidden></p>
+        <div class="d-flex flex-wrap justify-content-end gap-2 mt-3">
+          <button type="button" id="cancelar-recepcion" class="btn btn-outline-secondary">Cancelar</button>
+          <button type="submit" id="confirmar-recepcion" class="btn btn-primary" disabled>Confirmar recepción</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="reporte" class="reporte rounded-3" aria-labelledby="titulo-reporte">
       <form id="form-reporte">
         <div class="d-flex align-items-center justify-content-between gap-2">
