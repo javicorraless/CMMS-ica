@@ -291,23 +291,25 @@ Los plazos son valores propuestos para la demostración; ajustar según la pauta
 | Causa de la falla | Desgaste, error de uso, falla electrónica, falla mecánica, accesorio, software, alimentación eléctrica, no se detectó falla u otra. Al elegir **Otra**, se pide describirla | ✔ |
 | Trabajos realizados | Debajo de Diagnóstico. Permite agregar acciones numeradas con una descripción y el técnico interno que ejecutó cada una | Al menos una acción completa |
 | Repuestos | Selección desde el catálogo compatible y cantidad; costo calculado | Si se usaron |
-| Verificación funcional | Selección de pruebas del catálogo por familia y resultado de la verificación (Aprobada / Rechazada) | Resultado obligatorio |
-| Mediciones | Parámetro, unidad, referencia, mínimo, máximo, medido; Cumple / No cumple calculado | Al menos una |
-| Seguridad eléctrica | Aprobada / Rechazada / No aplica | ✔ |
-| Equipo de verificación | Nombre, marca, modelo, serie, N° de certificado, fecha de calibración y vencimiento | Al menos uno |
-| Certificado de calibración | Archivo adjunto por cada equipo de verificación | ✔ |
+| Pruebas funcionales | Selección de pruebas por familia. Para cada prueba seleccionada, el técnico escribe el resultado medido y marca **Equipo Cumple** o **Equipo No Cumple** | Resultado y cumplimiento por prueba seleccionada |
+| Seguridad eléctrica | Verificación según IEC 60601-1: aplicabilidad, clasificación, inspección visual, mediciones con límite, instrumento y resultado calculado | ✔ |
+| Identificación de Instrumento o Simulador | Nombre tomado del catálogo, marca, modelo, serie, N° de certificado, fecha de calibración y vencimiento. Aparece debajo de **Cumplimiento** de la prueba | Un registro por cada aparición de **calibrado** o **calibrada** en **Simulador o material** |
+| Certificado de calibración | Archivo adjunto por cada instrumento o simulador requerido | Si la prueba lo requiere |
 | Tiempos | Inicio y término de la intervención, horas-hombre con flechas para subir o bajar de a 0,5 h. El sistema calcula las esperas | ✔ |
 | Costos | Mano de obra, repuestos, servicio externo, total | Si se usaron repuestos |
-| Resultado | Reparado / Reparado con observaciones / No reparado | ✔ |
-| Veredicto final | Operativo / Operativo con observaciones / Fuera de servicio / Propuesto para baja | ✔ |
+| Veredicto final | Equipo operativo / Equipo operativo con observaciones / Equipo fuera de servicio / Equipo propuesto para baja | ✔ |
 | Observaciones | Observaciones y recomendaciones | — |
 
 Validaciones antes de enviar:
 - La calibración de cada equipo de verificación debe estar vigente desde el inicio hasta el término de la intervención.
-- Un veredicto *Operativo* u *Operativo con observaciones* exige verificación funcional aprobada, seguridad eléctrica no rechazada y, si hay mediciones que no cumplen, una observación.
+- Un veredicto *Operativo* u *Operativo con observaciones* exige que el resultado calculado de seguridad eléctrica sea **Aprobada** o **No aplica**. Con **Rechazada**, registra observaciones y elige **Fuera de servicio** o **Propuesto para baja**. Si alguna prueba funcional se marcó **Equipo No Cumple**, un veredicto operativo exige una observación.
 - El inicio no puede ser anterior a la apertura, ni el término anterior al inicio o posterior a la fecha actual.
 - Adjuntos en JPG, PNG o PDF, de hasta 2 MB cada uno.
 - No se pueden usar más repuestos que las existencias; si faltan, la OT se deja en espera.
+
+**Seguridad eléctrica.** Si no aplica, ingresa el motivo. Si aplica, completa la clasificación, los cuatro puntos de inspección visual y los valores medidos. Selecciona un instrumento de este informe con certificado vigente durante la intervención. El formulario calcula el resultado a partir de la inspección y las mediciones.
+
+Los límites configurados son referencias del ejercicio académico. La impedancia de **0,10 Ω** con cable desmontable se refiere a la medición desde la entrada de red del equipo. Los límites de fuga del paciente de esta tabla corresponden a corriente alterna. Confirma el método, la edición aplicable y las normas particulares del equipo antes de usar estos valores. [IEC 60601-1, edición consolidada](https://webstore.iec.ch/en/publication/67497)
 
 ### 7.2 Aprobación, firma y liberación (jefatura)
 
@@ -390,7 +392,7 @@ Filtros por prioridad y familia. Las barras se construyen con componentes de Boo
 
 ### 9.1 Excel (`data/inventario.xlsx`)
 
-Lo prepara el autor del proyecto. Las hojas base son `Equipos`, `Contratos` y `Repuestos`. Puede incluir una cuarta hoja `Pruebas de verificación`; se admite también el nombre `Hoja1` del archivo actual. Los encabezados van en la fila 1. Las fechas pueden ingresarse como fecha de Excel o texto `dd-mm-aaaa`; los montos, en pesos chilenos y solo con números.
+Lo prepara el autor del proyecto. Las hojas base son `Equipos`, `Contratos` y `Repuestos`. La cuarta hoja opcional se llama `pruebas de verificacion` en el inventario actual. El lector admite mayúsculas y tildes en ese nombre, además de `Hoja1` para versiones anteriores. Los encabezados van en la fila 1. Las fechas pueden ingresarse como fecha de Excel o texto `dd-mm-aaaa`; los montos, en pesos chilenos y solo con números.
 
 #### Hoja opcional `Pruebas de verificación`
 
@@ -398,7 +400,7 @@ Lo prepara el autor del proyecto. Las hojas base son `Equipos`, `Contratos` y `R
 |---|---|---|---|
 | Familia del equipo | Nombre de la prueba | Instrumento o insumo indicado | Criterio descriptivo aportado en el catálogo |
 
-En el apartado **5. Verificación técnica y Seguridad**, el técnico puede agregar varias pruebas de la familia del equipo. Cada selección muestra el material y el criterio descriptivo del Excel. Si se agrega la columna opcional **Referencia**, se muestra su contenido debajo del criterio. Las mediciones y los certificados siguen el flujo del informe. Para evaluar automáticamente se requieren referencias verificadas por prueba, límites numéricos con sus unidades o un criterio cualitativo explícito, y la indicación de si el instrumento requiere calibración.
+En el apartado **5. Verificación técnica y Seguridad**, el técnico puede agregar varias pruebas de la familia del equipo. Cada selección muestra el material, el criterio descriptivo y la referencia registrada en el Excel. El técnico registra el resultado medido y el cumplimiento. Cada aparición de **calibrado** o **calibrada** en **Simulador o material** activa un registro de instrumento con su certificado. La palabra anterior se usa como título del registro.
 
 #### Hoja `Equipos`
 
@@ -575,6 +577,7 @@ config/
 │   ├── auth.js         # Sesión y control de rol
 │   ├── workflow.js     # Estados, plazos, liberación, cierre y notificaciones
 │   ├── informe.js      # Campos y validaciones del informe técnico
+│   ├── seguridad.js    # Clasificación, límites y cálculo de seguridad eléctrica
 │   ├── ui.js           # Componentes compartidos
 │   ├── servicio.js
 │   ├── jefe.js

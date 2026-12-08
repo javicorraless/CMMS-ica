@@ -72,7 +72,10 @@ function grupoInforme(titulo, singular, filas, construir, etiquetaFila = 'Regist
   }
 
   filas.forEach(insertar);
-  agregar.addEventListener('click', () => insertar({}).querySelector('input, select').focus());
+  agregar.addEventListener('click', () => {
+    insertar({}).querySelector('input, select').focus();
+    bloque.dispatchEvent(new Event('input', { bubbles: true }));
+  });
   return { bloque, agregar, leer: () => Array.from(registros.values(), registro => registro.leer()) };
 }
 
@@ -83,6 +86,167 @@ function controlesInforme(contenedor, campos, datos) {
 function fechaHoraLocalInforme(fecha) {
   const instante = new Date(Math.ceil(Date.parse(fecha) / 1000) * 1000);
   return new Date(instante.getTime() - instante.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+}
+
+function camposInstrumento(fila, datos, nombreCatalogo) {
+  const id = datos.id ?? crypto.randomUUID();
+  const campos = elemento('div', undefined, 'row row-cols-1 row-cols-sm-2 g-2');
+  const definiciones = nombreCatalogo
+    ? informeTecnico.camposEquipo.filter(([campo]) => campo !== 'nombre')
+    : informeTecnico.camposEquipo;
+  const controles = controlesInforme(campos, definiciones, datos);
+  fila.append(campos);
+  const certificado = campoTecnico(fila,
+    ['archivo', 'Certificado de calibración (JPG, PNG o PDF, hasta 2 MB)', 'file']);
+  certificado.accept = 'image/jpeg,image/png,application/pdf';
+  certificado.closest('label').classList.add('mt-2');
+  if (datos.adjuntoId) fila.append(descargarCertificado(datos.adjuntoId, datos.nombreArchivo));
+  return () => ({
+    valores: {
+      nombre: datos.nombre || nombreCatalogo,
+      ...valoresTecnicos(controles),
+      id,
+      adjuntoId: datos.adjuntoId ?? null
+    },
+    archivo: certificado.files[0]
+  });
+}
+
+function formularioSeguridad(guardada, equipos, leerInstrumentos) {
+  const { config, filas, evaluar } = seguridadElectrica;
+  const inicial = guardada && typeof guardada === 'object' ? guardada : {
+    aplica: ['Sí Aplica', 'Aprobada', 'Rechazada'].includes(guardada) ? true
+      : ['No Aplica', 'No aplica'].includes(guardada) ? false : null
+  };
+  const bloque = elemento('div');
+  const aplica = campoTecnico(bloque, ['aplica', 'Aplica', config.siNo],
+    inicial.aplica == null ? '' : inicial.aplica ? 'Sí' : 'No');
+  const motivo = campoTecnico(bloque, ['motivo', 'Motivo', 'textarea'], inicial.motivo);
+  const aplicables = elemento('div');
+  const clasificacion = elemento('div', undefined, 'row row-cols-1 row-cols-md-2 g-3');
+  clasificacion.append(fichaDatos([['Norma', config.norma]]));
+  const clase = campoTecnico(clasificacion, ['clase', 'Clase de protección', config.clases], inicial.clase);
+  const parte = campoTecnico(clasificacion, ['parteAplicada', 'Parte aplicada', config.partes], inicial.parteAplicada);
+  const cable = campoTecnico(clasificacion, ['cableDesmontable', 'Cable de red desmontable', config.siNo],
+    inicial.cableDesmontable == null ? '' : inicial.cableDesmontable ? 'Sí' : 'No');
+  const visual = elemento('div', undefined, 'row row-cols-1 row-cols-md-2 g-3');
+  const inspeccion = controlesInforme(visual, Object.entries(config.inspeccion).map(([campo, titulo]) =>
+    [campo, titulo, config.opcionesInspeccion]), inicial.inspeccion ?? {});
+  const tabla = elemento('table', undefined, 'table table-bordered table-sm align-middle mb-1');
+  tabla.setAttribute('aria-label', 'Mediciones de seguridad eléctrica');
+  const encabezado = tabla.createTHead().insertRow();
+  for (const texto of ['Parámetro', 'Condición', 'Unidad', 'Límite', 'Medido', 'Resultado']) {
+    const columna = elemento('th', texto);
+    columna.scope = 'col';
+    encabezado.append(columna);
+  }
+  const cuerpo = tabla.createTBody();
+  const tablaAdaptable = elemento('div', undefined, 'table-responsive');
+  tablaAdaptable.append(tabla);
+  const referencia = elemento('p', 'Valores de referencia de la IEC 60601-1; confirmar con la edición vigente.',
+    'small text-body-secondary');
+  const instrumentos = elemento('div');
+  const instrumento = campoTecnico(instrumentos, ['instrumentoId', 'Instrumento', []]);
+  const aviso = elemento('p', 'Agrega primero un equipo de verificación', 'alert alert-warning mt-2');
+  instrumentos.append(aviso, equipos);
+  const resultado = elemento('output', undefined, 'fw-semibold');
+  resultado.setAttribute('aria-live', 'polite');
+  const observaciones = elemento('div', undefined, 'mt-3');
+  const textoObservaciones = campoTecnico(observaciones, ['observaciones', 'Observaciones', 'textarea'], inicial.observaciones);
+  aplicables.append(
+    elemento('h5', 'Norma y clasificación', 'h6 mt-3'), clasificacion,
+    elemento('h5', 'Inspección visual', 'h6 mt-3'), visual,
+    elemento('h5', 'Mediciones', 'h6 mt-3'), tablaAdaptable, referencia,
+    elemento('h5', 'Instrumento de medición', 'h6 mt-3'), instrumentos
+  );
+  bloque.append(aplicables, elemento('h5', 'Resultado de seguridad eléctrica', 'h6 mt-3'), resultado, observaciones);
+  let mediciones = [];
+  let instrumentoId = inicial.instrumentoId ?? '';
+  let opcionesAnteriores;
+
+  function leeSiNo(control) {
+    return control.value ? control.value === 'Sí' : null;
+  }
+
+  function leer() {
+    return {
+      aplica: leeSiNo(aplica), motivo: motivo.value.trim(), norma: config.norma,
+      clase: clase.value, parteAplicada: parte.value, cableDesmontable: leeSiNo(cable),
+      inspeccion: valoresTecnicos(inspeccion),
+      mediciones: mediciones.map(({ fila, control }) => ({ ...fila, medido: control.value.trim() })),
+      instrumentoId: instrumento.value || null, observaciones: textoObservaciones.value.trim()
+    };
+  }
+
+  function mostrarResultado() {
+    const evaluada = evaluar(leer());
+    resultado.textContent = evaluada.resultado ?? 'Pendiente';
+    textoObservaciones.required = evaluada.resultado === 'Rechazada';
+    for (const [indice, item] of evaluada.mediciones.entries()) {
+      mediciones[indice].resultado.textContent = item.cumple == null ? '—' : item.cumple ? 'Cumple' : 'No cumple';
+    }
+  }
+
+  function mostrarFilas(anteriores = []) {
+    cuerpo.replaceChildren();
+    mediciones = filas(leer()).map((fila, indice) => {
+      const renglon = cuerpo.insertRow();
+      renglon.append(...[fila.parametro, fila.condicion, fila.unidad, fila.limite.toLocaleString('es-CL')]
+        .map(valor => elemento('td', valor)));
+      const entrada = renglon.insertCell();
+      const control = elemento('input', undefined, 'form-control');
+      control.type = 'text';
+      control.inputMode = 'decimal';
+      control.required = true;
+      control.setAttribute('aria-label', `Medido: ${fila.parametro}, ${fila.condicion} (${fila.unidad})`);
+      control.value = anteriores[indice]?.medido ?? '';
+      entrada.append(control);
+      return { fila, control, resultado: renglon.insertCell() };
+    });
+    mostrarResultado();
+  }
+
+  function actualizarInstrumentos() {
+    const disponibles = leerInstrumentos().filter(item => item.id && item.nombre);
+    const opciones = disponibles.map(item => [item.id,
+      `${item.nombre} · Certificado ${item.numeroCertificado || 'pendiente'} · Vence ${fechaVisible(item.vencimientoCalibracion)}`]);
+    const firma = JSON.stringify(opciones);
+    if (firma !== opcionesAnteriores) {
+      instrumento.replaceChildren(new Option('Selecciona una opción', ''), ...opciones.map(([id, texto]) => new Option(texto, id)));
+      instrumento.value = instrumentoId;
+      opcionesAnteriores = firma;
+    }
+    instrumento.disabled = !disponibles.length;
+    aviso.hidden = Boolean(disponibles.length);
+  }
+
+  function mostrarBloques() {
+    const etiquetaMotivo = motivo.closest('label');
+    etiquetaMotivo.classList.toggle('d-block', aplica.value === 'No');
+    etiquetaMotivo.hidden = aplica.value !== 'No';
+    motivo.required = aplica.value === 'No';
+    aplicables.hidden = aplica.value !== 'Sí';
+    const etiquetaCable = cable.closest('label');
+    etiquetaCable.classList.toggle('d-block', clase.value === 'Clase I');
+    etiquetaCable.hidden = clase.value !== 'Clase I';
+    cable.required = aplica.value === 'Sí' && clase.value === 'Clase I';
+    observaciones.hidden = !aplica.value;
+  }
+  for (const control of [aplica, clase, parte, cable]) {
+    control.addEventListener('change', () => {
+      mostrarBloques();
+      mostrarFilas();
+    });
+  }
+  instrumento.addEventListener('change', () => { instrumentoId = instrumento.value; });
+  bloque.addEventListener('input', mostrarResultado);
+  bloque.addEventListener('change', mostrarResultado);
+  mostrarBloques();
+  mostrarFilas(inicial.mediciones);
+  return {
+    bloque, leer, actualizarInstrumentos,
+    sinInstrumentos: () => aplica.value === 'Sí' && instrumento.disabled
+  };
 }
 
 function formularioInforme(ot, catalogo, catalogoPruebas, tecnicos, guardar) {
@@ -127,21 +291,62 @@ function formularioInforme(ot, catalogo, catalogoPruebas, tecnicos, guardar) {
     fila.append(campos);
     return () => valoresTecnicos({ descripcion, ejecutadoPor });
   }, 'Acción');
+  trabajos.agregar.classList.add('btn-sm');
 
-  const seleccionAnterior = borrador.pruebasCatalogo ?? [];
+  const equiposGuardados = borrador.equipoVerificacion ?? [];
+  const seleccionAnterior = (borrador.pruebasCatalogo ?? []).map((prueba, indice) => ({
+    ...prueba, instrumentos: equiposGuardados.filter(equipo => equipo.indicePrueba === indice)
+  }));
   const pruebasDisponibles = new Map(seleccionAnterior.concat(catalogoPruebas).map(item => [item.prueba, item]));
   const pruebasCatalogo = grupoInforme(null, 'prueba', seleccionAnterior, (fila, datos) => {
     const selector = campoTecnico(fila, ['prueba', 'Prueba de verificación', [...pruebasDisponibles.keys()]], datos.prueba);
     const detalle = elemento('div', undefined, 'mt-2');
+    const resultados = elemento('div', undefined, 'mt-3');
+    const resultadoMedido = campoTecnico(resultados, ['resultadoMedido', 'Resultado medido', 'textarea'], datos.resultadoMedido);
+    resultadoMedido.rows = 3;
+    const cumplimiento = campoTecnico(resultados,
+      ['cumplimiento', 'Cumplimiento', informeTecnico.opcionesCumplimiento], datos.cumplimiento);
+    const etiquetaCumplimiento = cumplimiento.closest('label');
+    etiquetaCumplimiento.classList.remove('d-block');
+    etiquetaCumplimiento.classList.add('campo-diagnostico', 'mt-3');
+    const instrumentos = elemento('div', undefined, 'mt-3');
+    let leerInstrumentos = [];
+    resultados.append(instrumentos);
     function mostrarPrueba() {
       const prueba = pruebasDisponibles.get(selector.value);
       detalle.replaceChildren(...(prueba ? [fichaPruebaCatalogo(prueba)] : []));
+      resultados.hidden = !prueba;
     }
-    selector.addEventListener('change', mostrarPrueba);
+    function mostrarInstrumentos(anteriores = []) {
+      const nombres = informeTecnico.nombresInstrumentos(pruebasDisponibles.get(selector.value)?.material);
+      instrumentos.replaceChildren();
+      if (nombres.length) instrumentos.append(elemento('h5', 'Identificación de Instrumento o Simulador', 'h6 mb-3'));
+      leerInstrumentos = nombres.map((nombre, indice) => {
+        const registro = elemento('fieldset', undefined, 'border rounded-3 p-3 mb-3');
+        registro.append(elemento('legend', nombre, 'fs-6 fw-semibold'));
+        const leer = camposInstrumento(registro, anteriores[indice] ?? {}, nombre);
+        instrumentos.append(registro);
+        return leer;
+      });
+    }
+    selector.addEventListener('change', () => {
+      resultadoMedido.value = '';
+      cumplimiento.value = '';
+      mostrarPrueba();
+      mostrarInstrumentos();
+    });
     mostrarPrueba();
-    fila.append(detalle);
-    return () => selector.value;
+    mostrarInstrumentos(datos.instrumentos);
+    fila.append(detalle, resultados);
+    return () => ({
+      datos: {
+        prueba: selector.value, resultadoMedido: resultadoMedido.value.trim(),
+        cumplimiento: cumplimiento.value
+      },
+      instrumentos: leerInstrumentos.map(leer => leer())
+    });
   }, 'Prueba');
+  pruebasCatalogo.agregar.classList.add('btn-sm');
   pruebasCatalogo.bloque.classList.remove('border', 'rounded-3', 'p-3');
 
   const horas = controles.horasHombre;
@@ -165,33 +370,17 @@ function formularioInforme(ot, catalogo, catalogoPruebas, tecnicos, guardar) {
     ajusteHoras.append(boton);
   }
 
-  const mediciones = grupoInforme('Mediciones', 'medición', borrador.mediciones ?? [{}], (fila, datos) => {
-    const campos = elemento('div', undefined, 'row row-cols-1 row-cols-sm-2 row-cols-md-3 g-2');
-    const controles = controlesInforme(campos, informeTecnico.camposMedicion, datos);
-    const resultado = elemento('p', undefined, 'mb-0 mt-2');
-    const mostrar = () => {
-      const { minimo, maximo, medido } = valoresTecnicos(controles);
-      resultado.textContent = [minimo, maximo, medido].every(Boolean) && Number(minimo) <= Number(maximo)
-        ? (Number(medido) >= Number(minimo) && Number(medido) <= Number(maximo) ? 'Cumple' : 'No cumple') : '';
-    };
-    campos.addEventListener('input', mostrar);
-    mostrar();
-    fila.append(campos, resultado);
-    return () => valoresTecnicos(controles);
-  });
+  const equiposAnteriores = equiposGuardados.filter(equipo => equipo.indicePrueba == null &&
+    (equipo.adjuntoId || informeTecnico.camposEquipo.some(([campo]) => equipo[campo])));
   const equipos = grupoInforme('Equipos de verificación', 'equipo de verificación',
-    borrador.equipoVerificacion ?? [{}], (fila, datos) => {
-      const campos = elemento('div', undefined, 'row row-cols-1 row-cols-sm-2 g-2');
-      const controles = controlesInforme(campos, informeTecnico.camposEquipo, datos);
-      fila.append(campos);
-      const certificado = campoTecnico(fila, ['archivo', 'Certificado de calibración (JPG, PNG o PDF, hasta 2 MB)', 'file']);
-      certificado.accept = 'image/jpeg,image/png,application/pdf';
-      if (datos.adjuntoId) fila.append(descargarCertificado(datos.adjuntoId, datos.nombreArchivo));
-      return () => ({
-        valores: { ...valoresTecnicos(controles), adjuntoId: datos.adjuntoId ?? null },
-        archivo: certificado.files[0]
-      });
-    });
+    equiposAnteriores, camposInstrumento);
+  function leerPruebas() {
+    return pruebasCatalogo.leer().filter(item => item.datos.prueba);
+  }
+  function leerEquipos(pruebas = leerPruebas()) {
+    return pruebas.flatMap(({ instrumentos }, indicePrueba) =>
+      instrumentos.map(item => ({ ...item, valores: { ...item.valores, indicePrueba } }))).concat(equipos.leer());
+  }
 
   const repuestos = grupoInforme('Registro de repuestos', 'repuesto', borrador.repuestos ?? [], (fila, datos) => {
     const codigo = campoTecnico(fila, ['codigo', 'Repuesto', catalogo.map(item => item.codigo)], datos.codigo);
@@ -204,6 +393,7 @@ function formularioInforme(ot, catalogo, catalogoPruebas, tecnicos, guardar) {
     cantidad.step = '1';
     return () => valoresTecnicos({ codigo, cantidad });
   });
+  repuestos.agregar.classList.add('btn-sm');
   if (!catalogo.length) {
     repuestos.agregar.disabled = true;
     repuestos.bloque.append(elemento('p', 'Sin repuestos compatibles en el inventario.', 'mb-0 mt-2'));
@@ -229,12 +419,15 @@ function formularioInforme(ot, catalogo, catalogoPruebas, tecnicos, guardar) {
   repuestos.agregar.addEventListener('click', actualizarCostos);
   actualizarCostos();
   const veredicto = controles.veredicto.closest('label');
+  for (const opcion of controles.veredicto.options) {
+    if (opcion.value) opcion.textContent = informeTecnico.textoVeredicto(opcion.value);
+  }
   veredicto.classList.remove('d-block');
   veredicto.classList.add('campo-diagnostico', 'mb-3');
   const observaciones = controles.observaciones.closest('label');
   controles.observaciones.rows = 4;
-  const seguridad = elemento('div', undefined, 'row row-cols-1 row-cols-md-2 g-3');
-  seguridad.append(controles.seguridadElectrica.closest('label'), controles.resultado.closest('label'));
+  const seguridad = formularioSeguridad(borrador.seguridadElectrica, equipos.bloque,
+    () => leerEquipos().map(item => item.valores));
   formulario.append(
     seccionOT('2. Diagnóstico técnico', diagnostico),
     seccionOT('3. Trabajos realizados', trabajos.bloque),
@@ -242,7 +435,7 @@ function formularioInforme(ot, catalogo, catalogoPruebas, tecnicos, guardar) {
     seccionOT('5. Verificación técnica y Seguridad',
       elemento('h4', 'Pruebas funcionales realizadas', 'h6 mb-3'),
       ...(pruebasDisponibles.size ? [pruebasCatalogo.bloque] : []),
-      principales, mediciones.bloque, equipos.bloque, seguridad),
+      elemento('h4', 'Seguridad eléctrica', 'h6 mb-3'), seguridad.bloque),
     seccionOT('6. Tiempo de intervención', tiempos),
     seccionOT('7. Veredicto', veredicto, observaciones)
   );
@@ -250,19 +443,30 @@ function formularioInforme(ot, catalogo, catalogoPruebas, tecnicos, guardar) {
   const borradorBoton = botonTecnico('Guardar borrador');
   const enviar = botonTecnico('Enviar a aprobación', 'btn-primary');
   enviar.type = 'submit';
-  enviar.disabled = ot.estado !== 'En proceso';
+  function actualizarEnvio() {
+    seguridad.actualizarInstrumentos();
+    enviar.disabled = ot.estado !== 'En proceso' || seguridad.sinInstrumentos();
+  }
+  formulario.addEventListener('input', actualizarEnvio);
+  formulario.addEventListener('change', actualizarEnvio);
+  actualizarEnvio();
   acciones.append(borradorBoton, enviar);
   formulario.append(acciones);
 
-  function datosInforme() {
-    const verificaciones = equipos.leer();
+  function datosInforme(enviarInforme = false) {
+    const pruebas = leerPruebas();
+    const datosSeguridad = seguridad.leer();
+    const evaluacion = seguridadElectrica.evaluar(datosSeguridad);
+    const verificaciones = leerEquipos(pruebas).filter(item =>
+      !enviarInforme || evaluacion.aplica || item.valores.indicePrueba != null);
     return {
       informe: {
         ...valoresTecnicos(controles),
         detalleCausa: detalleCausa.disabled ? '' : detalleCausa.value.trim(),
         trabajos: trabajos.leer(),
-        pruebasCatalogo: pruebasCatalogo.leer(),
-        mediciones: mediciones.leer(),
+        seguridadElectrica: { ...evaluacion, mediciones: evaluacion.mediciones.map((fila, indice) =>
+          ({ ...fila, medido: datosSeguridad.mediciones[indice].medido })) },
+        pruebasCatalogo: pruebas.map(item => item.datos),
         equipoVerificacion: verificaciones.map(item => item.valores),
         repuestos: repuestos.leer(),
         costos: valoresTecnicos(controlesCosto)
@@ -273,7 +477,7 @@ function formularioInforme(ot, catalogo, catalogoPruebas, tecnicos, guardar) {
   borradorBoton.addEventListener('click', () => guardar('guardarBorrador', datosInforme()));
   formulario.addEventListener('submit', evento => {
     evento.preventDefault();
-    if (!enviar.disabled) guardar('enviarInforme', datosInforme());
+    if (!enviar.disabled) guardar('enviarInforme', datosInforme(true));
   });
   return formulario;
 }

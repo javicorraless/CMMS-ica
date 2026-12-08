@@ -90,13 +90,24 @@ function crearDemo(equipos) {
       String(aperturaLocal.getDate()).padStart(2, '0')
     ].join('-');
     const [plazoInicio, plazoCierre] = { Alta: [2, 24], Media: [8, 72], Baja: [24, 168] }[equipo.criticidad];
+    const instrumentoId = `${id}-instrumento`;
+    const evaluacionDemo = {
+      aplica: true, clase: 'Clase I', parteAplicada: 'Sin parte aplicada', cableDesmontable: true,
+      inspeccion: { carcasa: 'Cumple', cable: 'Cumple', etiquetas: 'Cumple', fusibles: 'Cumple' },
+      mediciones: [0.08, 0.5, 1.2, 0.04, 0.2].map(medido => ({ medido })), instrumentoId
+    };
     const informe = envios.length ? {
       diagnostico: falla, causa: 'Desgaste',
       trabajos: [{ descripcion: 'Inspección, ajuste y prueba funcional.', ejecutadoPor: responsableId }],
       repuestos: [], verificacionFuncional: 'Aprobada',
-      pruebas: 'Encendido y prueba de imagen según el equipo.', seguridadElectrica: 'No aplica',
+      pruebas: 'Encendido y prueba de imagen según el equipo.',
+      seguridadElectrica: seguridadElectrica.evaluar(indice === 4 ? evaluacionDemo : {
+        aplica: false, motivo: 'Ejemplo simulado de una intervención que no requiere ensayo eléctrico.'
+      }),
       mediciones: [{ parametro: 'Tensión de prueba', unidad: 'V', referencia: 5, minimo: 4.8, maximo: 5.2, medido: 5 }],
-      equipoVerificacion: [{ nombre: 'Multímetro de demostración', marca: 'Simulada', modelo: 'DEMO',
+      equipoVerificacion: [{ id: instrumentoId,
+        nombre: indice === 4 ? 'Analizador de seguridad eléctrica de demostración' : 'Multímetro de demostración',
+        marca: 'Simulada', modelo: 'DEMO',
         serie: 'SIM-001', numeroCertificado: 'CAL-DEMO', fechaCalibracion: fechaEn(-720),
         vencimientoCalibracion: fechaEn(720), adjuntoId: `${id}-cal` }],
       fechaInicio: fechaEn(inicio), fechaTermino: fechaEn(envios[0]),

@@ -94,19 +94,71 @@ function descargarCertificado(id, nombre) {
   return zona;
 }
 
+function fichaInstrumento(equipo, titulo) {
+  const registro = elemento('div', undefined, 'mb-3');
+  registro.append(elemento('h5', titulo, 'h6 mt-2'), fichaDatos(
+    informeTecnico.camposEquipo.filter(([campo]) => campo !== 'nombre' || equipo.nombre !== titulo).map(([campo, etiqueta, tipo]) =>
+      [etiqueta, tipo === 'date' ? fechaVisible(equipo[campo]?.slice(0, 10)) : equipo[campo]])
+  ));
+  if (equipo.adjuntoId) registro.append(descargarCertificado(equipo.adjuntoId, equipo.nombreArchivo));
+  return registro;
+}
+
+function resumenSeguridad(seguridad, instrumentos) {
+  if (!seguridad || typeof seguridad !== 'object') {
+    return fichaDatos([['Resultado anterior', seguridad]]);
+  }
+  const cuerpo = elemento('div');
+  const campos = [['Aplica', seguridad.aplica ? 'Sí' : 'No'], ['Resultado', seguridad.resultado]];
+  if (!seguridad.aplica) {
+    campos.push(['Motivo', seguridad.motivo]);
+  } else {
+    const instrumento = instrumentos.find(item => item.id === seguridad.instrumentoId);
+    campos.push(
+      ['Norma', seguridad.norma], ['Clase de protección', seguridad.clase], ['Parte aplicada', seguridad.parteAplicada],
+      ...(seguridad.clase === 'Clase I' ? [['Cable desmontable', seguridad.cableDesmontable ? 'Sí' : 'No']] : []),
+      ...Object.entries(seguridadElectrica.config.inspeccion).map(([campo, nombre]) => [nombre, seguridad.inspeccion?.[campo]]),
+      ['Instrumento de medición', instrumento?.nombre ?? 'Sin información'],
+      ['N° de certificado', instrumento?.numeroCertificado]
+    );
+  }
+  if (seguridad.observaciones) campos.push(['Observaciones', seguridad.observaciones]);
+  cuerpo.append(fichaDatos(campos));
+  if (seguridad.mediciones?.length) {
+    const tabla = elemento('table', undefined, 'table table-sm table-bordered align-middle');
+    tabla.setAttribute('aria-label', 'Mediciones de seguridad eléctrica');
+    const encabezado = tabla.createTHead().insertRow();
+    for (const texto of ['Parámetro', 'Condición', 'Unidad', 'Límite', 'Medido', 'Resultado']) {
+      const columna = elemento('th', texto);
+      columna.scope = 'col';
+      encabezado.append(columna);
+    }
+    const filas = tabla.createTBody();
+    for (const fila of seguridad.mediciones) {
+      filas.insertRow().append(...[fila.parametro, fila.condicion, fila.unidad, fila.limite.toLocaleString('es-CL'),
+        fila.medido?.toLocaleString('es-CL') ?? '—', fila.cumple == null ? '—' : fila.cumple ? 'Cumple' : 'No cumple']
+        .map(valor => elemento('td', valor)));
+    }
+    const contenedor = elemento('div', undefined, 'table-responsive');
+    contenedor.append(tabla);
+    cuerpo.append(contenedor);
+  }
+  return cuerpo;
+}
+
 function resumenInforme(informe, nombres, seccionOT) {
   if (!informe) return elemento('p', 'Sin informe enviado.');
   const resumen = elemento('div', undefined, 'mt-2');
   const campos = informeTecnico.campos.map(([campo, etiqueta, tipo]) => {
     let valor = informe[campo];
     if (campo === 'causa' && valor === 'Otra' && informe.detalleCausa) valor = `Otra · ${informe.detalleCausa}`;
+    if (campo === 'veredicto') valor = informeTecnico.textoVeredicto(valor);
     if (tipo === 'datetime-local' && valor) valor = fechaHoraVisible(valor);
     return [etiqueta, valor];
   });
   const esTiempo = ([etiqueta]) => ['Inicio de la intervención', 'Término de la intervención', 'Horas-hombre'].includes(etiqueta);
   const esDiagnostico = ([etiqueta]) => ['Causa de la falla', 'Diagnóstico'].includes(etiqueta);
   const esVeredicto = ([etiqueta]) => ['Veredicto', 'Observaciones y recomendaciones'].includes(etiqueta);
-  const esSeguridad = ([etiqueta]) => ['Seguridad eléctrica', 'Resultado'].includes(etiqueta);
   const destinoTrabajos = seccionOT ? seccionOT('3. Trabajos realizados') : resumen;
   if (seccionOT) resumen.append(seccionOT('2. Diagnóstico técnico', fichaDatos(campos.filter(esDiagnostico))), destinoTrabajos);
   else resumen.append(fichaDatos(campos));
@@ -123,27 +175,28 @@ function resumenInforme(informe, nombres, seccionOT) {
     if (!seccionOT) destinoTrabajos.append(elemento('h4', 'Trabajos realizados', 'h6 mt-3'));
     destinoTrabajos.append(lista);
   }
-  const verificacion = seccionOT ? seccionOT('5. Verificación técnica y Seguridad',
-    fichaDatos(campos.filter(campo => !esDiagnostico(campo) && !esTiempo(campo) &&
-      !esVeredicto(campo) && !esSeguridad(campo)))) : resumen;
-  for (const prueba of informe.pruebasCatalogo ?? []) {
+  const verificacion = seccionOT ? seccionOT('5. Verificación técnica y Seguridad') : resumen;
+  const instrumentos = informe.equipoVerificacion ?? [];
+  for (const [indice, prueba] of (informe.pruebasCatalogo ?? []).entries()) {
     verificacion.append(elemento('h4', prueba.prueba, 'h6 mt-3'), fichaPruebaCatalogo(prueba));
+    if (prueba.resultadoMedido || prueba.cumplimiento) {
+      verificacion.append(fichaDatos([
+        ['Resultado medido', prueba.resultadoMedido], ['Cumplimiento', prueba.cumplimiento]
+      ]));
+    }
+    const asociados = instrumentos.filter(equipo => equipo.indicePrueba === indice);
+    if (asociados.length) {
+      const nombresInstrumentos = informeTecnico.nombresInstrumentos(prueba.material);
+      verificacion.append(elemento('h5', 'Identificación de Instrumento o Simulador', 'h6 mt-3'),
+        ...asociados.map((equipo, registro) => fichaInstrumento(equipo,
+          nombresInstrumentos[registro] ?? equipo.nombre ?? 'Instrumento o simulador')));
+    }
   }
-  for (const medicion of informe.mediciones ?? []) {
-    verificacion.append(elemento('h4', 'Medición', 'h6 mt-3'), fichaDatos([
-      ...informeTecnico.camposMedicion.map(([campo, etiqueta]) => [etiqueta, medicion[campo]]),
-      ['Cumplimiento', (medicion.cumple ?? (medicion.medido >= medicion.minimo && medicion.medido <= medicion.maximo))
-        ? 'Cumple' : 'No cumple']
-    ]));
+  for (const equipo of instrumentos.filter(item => item.indicePrueba == null)) {
+    verificacion.append(fichaInstrumento(equipo, 'Equipo de verificación'));
   }
-  for (const equipo of informe.equipoVerificacion ?? []) {
-    verificacion.append(elemento('h4', 'Equipo de verificación', 'h6 mt-3'), fichaDatos(
-      informeTecnico.camposEquipo.map(([campo, etiqueta, tipo]) =>
-        [etiqueta, tipo === 'date' ? fechaVisible(equipo[campo]?.slice(0, 10)) : equipo[campo]])
-    ));
-    if (equipo.adjuntoId) verificacion.append(descargarCertificado(equipo.adjuntoId, equipo.nombreArchivo));
-  }
-  if (seccionOT) verificacion.append(fichaDatos(campos.filter(esSeguridad)));
+  verificacion.append(elemento('h4', 'Seguridad eléctrica', 'h6 mt-3'),
+    resumenSeguridad(informe.seguridadElectrica, instrumentos));
   const destinoRepuestos = seccionOT ? seccionOT('4. Materiales y repuestos utilizados') : resumen;
   if (seccionOT) {
     if (informe.repuestos?.length) {

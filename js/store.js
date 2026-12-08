@@ -112,7 +112,8 @@ const store = (() => {
     const contratos = leerHoja(libro, 'Contratos', esquemas.Contratos);
     const repuestos = leerHoja(libro, 'Repuestos', esquemas.Repuestos);
     const adicionales = libro.SheetNames.filter(nombre => !['Equipos', 'Contratos', 'Repuestos'].includes(nombre));
-    if (adicionales.length > 1 || (adicionales.length && !['Hoja1', 'Pruebas de verificación'].includes(adicionales[0]))) {
+    if (adicionales.length > 1 ||
+        (adicionales.length && !['hoja1', 'pruebas de verificacion'].includes(textoCatalogo(adicionales[0])))) {
       throw new Error('El inventario solo admite Equipos, Contratos, Repuestos y el catálogo de pruebas.');
     }
     const pruebas = adicionales.length ? leerPruebas(libro, adicionales[0]) : [];
@@ -295,12 +296,12 @@ const store = (() => {
         const preparado = await prepararInforme(ot, datos.informe, datos.archivos);
         archivos = preparado.archivos;
         const catalogoPruebas = await listarPruebas(equipo.familia);
-        const seleccion = [...new Set(preparado.informe.pruebasCatalogo ?? [])].filter(Boolean);
-        const pruebasCatalogo = seleccion.map(nombre => {
+        const seleccion = (preparado.informe.pruebasCatalogo ?? []).filter(item => item.prueba);
+        const pruebasCatalogo = seleccion.map(({ prueba: nombre, resultadoMedido, cumplimiento }) => {
           const prueba = catalogoPruebas.find(item => item.prueba === nombre)
             ?? ot.borradorInforme?.pruebasCatalogo?.find(item => item.prueba === nombre);
           if (!prueba) throw new Error('Selecciona una prueba del catálogo del equipo.');
-          return prueba;
+          return { ...prueba, resultadoMedido: resultadoMedido?.trim() ?? '', cumplimiento };
         });
         datos = {
           informe: { ...preparado.informe, pruebasCatalogo },

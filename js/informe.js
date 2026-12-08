@@ -1,20 +1,25 @@
 const informeTecnico = (() => {
+  const opcionesCumplimiento = ['Equipo Cumple', 'Equipo No Cumple'];
+
+  function textoVeredicto(veredicto) {
+    return veredicto ? `Equipo ${veredicto.toLocaleLowerCase('es-CL')}` : '';
+  }
+
+  function nombresInstrumentos(material = '') {
+    return Array.from(material.matchAll(/(?<![\p{L}\p{N}_])calibrad[oa](?![\p{L}\p{N}_])/giu), coincidencia => {
+      const nombre = material.slice(0, coincidencia.index).match(/[\p{L}\p{N}]+(?:[-/][\p{L}\p{N}]+)*\s*$/u)?.[0].trim();
+      return nombre ? nombre[0].toLocaleUpperCase('es-CL') + nombre.slice(1) : 'Instrumento o simulador';
+    });
+  }
   const campos = [
     ['causa', 'Causa de la falla', ['Desgaste', 'Error de uso', 'Falla electrónica', 'Falla mecánica',
       'Accesorio', 'Software', 'Alimentación eléctrica', 'No se detectó falla', 'Otra']],
     ['diagnostico', 'Diagnóstico', 'textarea'],
-    ['verificacionFuncional', 'Verificación funcional', ['Aprobada', 'Rechazada']],
-    ['seguridadElectrica', 'Seguridad eléctrica', ['Aprobada', 'Rechazada', 'No aplica']],
     ['fechaInicio', 'Inicio de la intervención', 'datetime-local'],
     ['fechaTermino', 'Término de la intervención', 'datetime-local'],
     ['horasHombre', 'Horas-hombre', 'number'],
-    ['resultado', 'Resultado', ['Reparado', 'Reparado con observaciones', 'No reparado']],
     ['veredicto', 'Veredicto', ['Operativo', 'Operativo con observaciones', 'Fuera de servicio', 'Propuesto para baja']],
     ['observaciones', 'Observaciones y recomendaciones', 'textarea']
-  ];
-  const camposMedicion = [
-    ['parametro', 'Parámetro'], ['unidad', 'Unidad'], ['referencia', 'Referencia', 'number'],
-    ['minimo', 'Mínimo', 'number'], ['maximo', 'Máximo', 'number'], ['medido', 'Valor medido', 'number']
   ];
   const camposEquipo = [
     ['nombre', 'Nombre'], ['marca', 'Marca'], ['modelo', 'Modelo'], ['serie', 'Serie'],
@@ -50,6 +55,16 @@ const informeTecnico = (() => {
     }
     if (datos.causa === 'Otra' && !datos.detalleCausa?.trim()) throw new Error('Describe la causa de la falla.');
     informe.detalleCausa = datos.causa === 'Otra' ? datos.detalleCausa.trim() : null;
+    for (const [indice, prueba] of (datos.pruebasCatalogo ?? []).entries()) {
+      if (!prueba.resultadoMedido || !opcionesCumplimiento.includes(prueba.cumplimiento)) {
+        throw new Error(`Completa el resultado medido y el cumplimiento de la prueba ${indice + 1}.`);
+      }
+      const requeridos = nombresInstrumentos(prueba.material).length;
+      const registrados = datos.equipoVerificacion.filter(equipo => equipo.indicePrueba === indice).length;
+      if (registrados !== requeridos) {
+        throw new Error(`La prueba ${indice + 1} requiere ${requeridos} registro(s) de instrumento o simulador.`);
+      }
+    }
     if (!datos.trabajos?.length) throw new Error('Agrega al menos una acción realizada.');
     informe.trabajos = datos.trabajos.map(({ descripcion, ejecutadoPor }, indice) => {
       if (!descripcion?.trim()) throw new Error(`Describe la acción ${indice + 1}.`);
@@ -70,29 +85,14 @@ const informeTecnico = (() => {
     informe.fechaTermino = termino.toISOString();
     informe.horasHombre = Number(datos.horasHombre);
 
-    if (!datos.mediciones.length) throw new Error('Agrega al menos una medición.');
-    informe.mediciones = datos.mediciones.map((fila, indice) => {
-      const { parametro, unidad, referencia, minimo, maximo, medido } = fila;
-      if (!parametro || !unidad || ![referencia, minimo, maximo, medido].every(numero) ||
-          Number(minimo) > Number(maximo)) {
-        throw new Error(`Completa la medición ${indice + 1} y revisa sus límites.`);
-      }
-      return {
-        parametro, unidad, referencia: Number(referencia), minimo: Number(minimo),
-        maximo: Number(maximo), medido: Number(medido),
-        cumple: Number(medido) >= Number(minimo) && Number(medido) <= Number(maximo)
-      };
-    });
+    informe.seguridadElectrica = seguridadElectrica.validar(datos.seguridadElectrica, datos.equipoVerificacion, datos.veredicto);
     if (['Operativo', 'Operativo con observaciones'].includes(datos.veredicto)) {
-      if (datos.verificacionFuncional !== 'Aprobada' || datos.seguridadElectrica === 'Rechazada') {
-        throw new Error('El veredicto operativo exige verificación funcional aprobada y seguridad eléctrica sin rechazo.');
-      }
-      if (informe.mediciones.some(fila => !fila.cumple) && !datos.observaciones?.trim()) {
-        throw new Error('Registra una observación por las mediciones fuera de rango.');
+      if (datos.pruebasCatalogo?.some(prueba => prueba.cumplimiento === 'Equipo No Cumple') &&
+          !datos.observaciones?.trim()) {
+        throw new Error('Registra una observación por las pruebas que no cumplen.');
       }
     }
 
-    if (!datos.equipoVerificacion.length) throw new Error('Agrega al menos un equipo de verificación.');
     for (const [indice, equipo] of datos.equipoVerificacion.entries()) {
       const { fechaCalibracion, vencimientoCalibracion } = equipo;
       if (camposEquipo.some(([campo]) => !equipo[campo]) || !equipo.adjuntoId) {
@@ -138,5 +138,5 @@ const informeTecnico = (() => {
     });
   }
 
-  return { campos, camposMedicion, camposEquipo, camposCosto, calendario, validar };
+  return { campos, camposEquipo, camposCosto, opcionesCumplimiento, textoVeredicto, nombresInstrumentos, calendario, validar };
 })();
