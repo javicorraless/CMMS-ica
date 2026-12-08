@@ -1,12 +1,8 @@
 const informeTecnico = (() => {
   const campos = [
-    ['fallaVerificada', 'Falla verificada', ['Sí', 'No']],
-    ['diagnostico', 'Diagnóstico', 'textarea'],
     ['causa', 'Causa de la falla', ['Desgaste', 'Error de uso', 'Falla electrónica', 'Falla mecánica',
       'Accesorio', 'Software', 'Alimentación eléctrica', 'No se detectó falla', 'Otra']],
-    ['tareas', 'Tareas realizadas', 'textarea'],
-    ['ejecutadoPor', 'Ejecutado por', ['Personal interno', 'Proveedor']],
-    ['pruebas', 'Pruebas funcionales realizadas', 'textarea'],
+    ['diagnostico', 'Diagnóstico', 'textarea'],
     ['verificacionFuncional', 'Verificación funcional', ['Aprobada', 'Rechazada']],
     ['seguridadElectrica', 'Seguridad eléctrica', ['Aprobada', 'Rechazada', 'No aplica']],
     ['fechaInicio', 'Inicio de la intervención', 'datetime-local'],
@@ -43,7 +39,7 @@ const informeTecnico = (() => {
       calendario(new Date(valor + 'T12:00:00')) === valor;
   }
 
-  function validar(datos, ot, catalogo, fechaEnvio) {
+  function validar(datos, ot, catalogo, fechaEnvio, tecnicos) {
     const informe = { ...datos };
     for (const [nombre, etiqueta, tipo] of campos) {
       const valor = datos[nombre];
@@ -52,7 +48,16 @@ const informeTecnico = (() => {
         throw new Error(`Completa el campo «${etiqueta}».`);
       }
     }
-    if (!datos.coberturaRevisada) throw new Error('Confirma la revisión de garantía y contrato.');
+    if (datos.causa === 'Otra' && !datos.detalleCausa?.trim()) throw new Error('Describe la causa de la falla.');
+    informe.detalleCausa = datos.causa === 'Otra' ? datos.detalleCausa.trim() : null;
+    if (!datos.trabajos?.length) throw new Error('Agrega al menos una acción realizada.');
+    informe.trabajos = datos.trabajos.map(({ descripcion, ejecutadoPor }, indice) => {
+      if (!descripcion?.trim()) throw new Error(`Describe la acción ${indice + 1}.`);
+      if (!tecnicos.some(tecnico => tecnico.id === ejecutadoPor)) {
+        throw new Error(`Selecciona al técnico que ejecutó la acción ${indice + 1}.`);
+      }
+      return { descripcion: descripcion.trim(), ejecutadoPor };
+    });
     const inicio = new Date(datos.fechaInicio);
     const termino = new Date(datos.fechaTermino);
     if (!(inicio >= new Date(ot.fechaApertura) && termino >= inicio && termino <= new Date(fechaEnvio))) {
@@ -64,7 +69,6 @@ const informeTecnico = (() => {
     informe.fechaInicio = inicio.toISOString();
     informe.fechaTermino = termino.toISOString();
     informe.horasHombre = Number(datos.horasHombre);
-    informe.fallaVerificada = datos.fallaVerificada === 'Sí';
 
     if (!datos.mediciones.length) throw new Error('Agrega al menos una medición.');
     informe.mediciones = datos.mediciones.map((fila, indice) => {

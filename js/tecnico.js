@@ -4,6 +4,12 @@ function botonTecnico(texto, clase = 'btn-outline-primary') {
   return boton;
 }
 
+function seccionOT(titulo, ...contenido) {
+  const seccion = elemento('section', undefined, 'seccion-ot');
+  seccion.append(elemento('h3', titulo, 'seccion-ot-titulo'), ...contenido);
+  return seccion;
+}
+
 function campoTecnico(contenedor, [nombre, etiqueta, tipo = 'text'], valor = '') {
   const etiquetaCampo = elemento('label', undefined, 'd-block');
   etiquetaCampo.append(elemento('span', etiqueta, 'form-label'));
@@ -28,12 +34,13 @@ function valoresTecnicos(controles) {
   return Object.fromEntries(Object.entries(controles).map(([nombre, control]) => [nombre, control.value.trim()]));
 }
 
-function grupoInforme(titulo, singular, filas, construir) {
+function grupoInforme(titulo, singular, filas, construir, etiquetaFila = 'Registro') {
   const bloque = elemento('section', undefined, 'border rounded-3 p-3 mb-3');
   const contenido = elemento('div');
   const agregar = botonTecnico(`Agregar ${singular}`);
   const registros = new Map();
-  bloque.append(elemento('h3', titulo, 'h5'), contenido, agregar);
+  if (titulo) bloque.append(elemento('h4', titulo, 'h6'));
+  bloque.append(contenido, agregar);
 
   function insertar(datos) {
     const fila = elemento('fieldset', undefined, 'border-bottom pb-3 mb-3');
@@ -59,7 +66,7 @@ function grupoInforme(titulo, singular, filas, construir) {
     let indice = 0;
     for (const { encabezado, quitar } of registros.values()) {
       indice++;
-      encabezado.textContent = `Registro ${indice}`;
+      encabezado.textContent = `${etiquetaFila} ${indice}`;
       quitar.setAttribute('aria-label', `Quitar ${singular} ${indice}`);
     }
   }
@@ -78,20 +85,85 @@ function fechaHoraLocalInforme(fecha) {
   return new Date(instante.getTime() - instante.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
 }
 
-function formularioInforme(ot, catalogo, guardar) {
+function formularioInforme(ot, catalogo, catalogoPruebas, tecnicos, guardar) {
   const primerInicio = ot.historial.find(paso => paso.estadoNuevo === 'En proceso')?.fecha ?? ot.fechaApertura;
   const borrador = ot.borradorInforme ?? { fechaInicio: fechaHoraLocalInforme(primerInicio) };
-  const formulario = elemento('form', undefined, 'mt-4');
+  const formulario = elemento('form');
   formulario.noValidate = true;
   const principales = elemento('div', undefined, 'row row-cols-1 row-cols-md-2 g-3 mb-3');
-  formulario.append(elemento('h3', 'Informe técnico', 'h5'), principales);
+  const tiempos = elemento('div', undefined, 'row row-cols-1 row-cols-md-3 g-3');
   const controles = controlesInforme(principales, informeTecnico.campos, borrador);
-  const cobertura = elemento('label', undefined, 'd-flex align-items-start gap-2 mb-3');
-  const confirmacion = elemento('input', undefined, 'form-check-input flex-shrink-0');
-  confirmacion.type = 'checkbox';
-  confirmacion.checked = Boolean(borrador.coberturaRevisada);
-  cobertura.append(confirmacion, elemento('span', 'Revisé la garantía y el contrato asociado, cuando corresponde.'));
-  formulario.append(cobertura);
+  for (const campo of ['fechaInicio', 'fechaTermino', 'horasHombre']) {
+    tiempos.append(controles[campo].closest('label'));
+  }
+  const detalleCausa = campoTecnico(principales, ['detalleCausa', 'Describe la causa de la falla', 'textarea'],
+    borrador.detalleCausa);
+  const etiquetaDetalle = detalleCausa.closest('label');
+  const diagnostico = elemento('div', undefined, 'd-grid gap-3 mb-3');
+  diagnostico.append(controles.causa.closest('label'), etiquetaDetalle, controles.diagnostico.closest('label'));
+  for (const etiqueta of diagnostico.children) {
+    etiqueta.classList.remove('d-block');
+    etiqueta.classList.add('campo-diagnostico');
+  }
+  const mostrarDetalle = () => {
+    const otra = controles.causa.value === 'Otra';
+    etiquetaDetalle.classList.toggle('d-none', !otra);
+    detalleCausa.disabled = !otra;
+    detalleCausa.required = otra;
+  };
+  controles.causa.addEventListener('change', mostrarDetalle);
+  mostrarDetalle();
+
+  const filasTrabajo = borrador.trabajos?.length ? borrador.trabajos : [{
+    descripcion: borrador.tareas,
+    ejecutadoPor: borrador.ejecutadoPor === 'Personal interno' ? ot.responsableId : borrador.ejecutadoPor
+  }];
+  const trabajos = grupoInforme(null, 'acción', filasTrabajo, (fila, datos) => {
+    const campos = elemento('div', undefined, 'row row-cols-1 row-cols-md-2 g-2');
+    const descripcion = campoTecnico(campos, ['descripcion', 'Descripción de la acción', 'textarea'], datos.descripcion);
+    const ejecutadoPor = campoTecnico(campos, ['ejecutadoPor', 'Ejecutado por', tecnicos.map(tecnico => tecnico.id)],
+      datos.ejecutadoPor);
+    tecnicos.forEach((tecnico, indice) => { ejecutadoPor.options[indice + 1].textContent = tecnico.nombre; });
+    fila.append(campos);
+    return () => valoresTecnicos({ descripcion, ejecutadoPor });
+  }, 'Acción');
+
+  const seleccionAnterior = borrador.pruebasCatalogo ?? [];
+  const pruebasDisponibles = new Map(seleccionAnterior.concat(catalogoPruebas).map(item => [item.prueba, item]));
+  const pruebasCatalogo = grupoInforme(null, 'prueba', seleccionAnterior, (fila, datos) => {
+    const selector = campoTecnico(fila, ['prueba', 'Prueba de verificación', [...pruebasDisponibles.keys()]], datos.prueba);
+    const detalle = elemento('div', undefined, 'mt-2');
+    function mostrarPrueba() {
+      const prueba = pruebasDisponibles.get(selector.value);
+      detalle.replaceChildren(...(prueba ? [fichaPruebaCatalogo(prueba)] : []));
+    }
+    selector.addEventListener('change', mostrarPrueba);
+    mostrarPrueba();
+    fila.append(detalle);
+    return () => selector.value;
+  }, 'Prueba');
+  pruebasCatalogo.bloque.classList.remove('border', 'rounded-3', 'p-3');
+
+  const horas = controles.horasHombre;
+  horas.classList.add('horas-hombre');
+  horas.min = '0';
+  horas.step = '0.5';
+  const etiquetaHoras = horas.closest('label');
+  const ajusteHoras = elemento('div', undefined, 'd-flex align-items-end gap-2');
+  etiquetaHoras.replaceWith(ajusteHoras);
+  etiquetaHoras.classList.add('flex-grow-1');
+  ajusteHoras.append(etiquetaHoras);
+  for (const [flecha, accion, texto] of [
+    ['↓', 'stepDown', 'Restar media hora'], ['↑', 'stepUp', 'Sumar media hora']
+  ]) {
+    const boton = botonTecnico(flecha, 'btn-outline-secondary btn-lg');
+    boton.setAttribute('aria-label', texto);
+    boton.addEventListener('click', () => {
+      if (horas.value === '') horas.value = accion === 'stepUp' ? '0.5' : '0';
+      else horas[accion]();
+    });
+    ajusteHoras.append(boton);
+  }
 
   const mediciones = grupoInforme('Mediciones', 'medición', borrador.mediciones ?? [{}], (fila, datos) => {
     const campos = elemento('div', undefined, 'row row-cols-1 row-cols-sm-2 row-cols-md-3 g-2');
@@ -120,9 +192,8 @@ function formularioInforme(ot, catalogo, guardar) {
         archivo: certificado.files[0]
       });
     });
-  formulario.append(mediciones.bloque, equipos.bloque);
 
-  const repuestos = grupoInforme('Repuestos utilizados', 'repuesto', borrador.repuestos ?? [], (fila, datos) => {
+  const repuestos = grupoInforme('Registro de repuestos', 'repuesto', borrador.repuestos ?? [], (fila, datos) => {
     const codigo = campoTecnico(fila, ['codigo', 'Repuesto', catalogo.map(item => item.codigo)], datos.codigo);
     for (const opcion of Array.from(codigo.options).slice(1)) {
       const item = catalogo.find(repuesto => repuesto.codigo === opcion.value);
@@ -157,8 +228,25 @@ function formularioInforme(ot, catalogo, guardar) {
   formulario.addEventListener('input', actualizarCostos);
   repuestos.agregar.addEventListener('click', actualizarCostos);
   actualizarCostos();
-  formulario.append(repuestos.bloque, costos);
-  const acciones = elemento('div', undefined, 'd-flex flex-wrap gap-2');
+  const veredicto = controles.veredicto.closest('label');
+  veredicto.classList.remove('d-block');
+  veredicto.classList.add('campo-diagnostico', 'mb-3');
+  const observaciones = controles.observaciones.closest('label');
+  controles.observaciones.rows = 4;
+  const seguridad = elemento('div', undefined, 'row row-cols-1 row-cols-md-2 g-3');
+  seguridad.append(controles.seguridadElectrica.closest('label'), controles.resultado.closest('label'));
+  formulario.append(
+    seccionOT('2. Diagnóstico técnico', diagnostico),
+    seccionOT('3. Trabajos realizados', trabajos.bloque),
+    seccionOT('4. Materiales y repuestos utilizados', repuestos.bloque, costos),
+    seccionOT('5. Verificación técnica y Seguridad',
+      elemento('h4', 'Pruebas funcionales realizadas', 'h6 mb-3'),
+      ...(pruebasDisponibles.size ? [pruebasCatalogo.bloque] : []),
+      principales, mediciones.bloque, equipos.bloque, seguridad),
+    seccionOT('6. Tiempo de intervención', tiempos),
+    seccionOT('7. Veredicto', veredicto, observaciones)
+  );
+  const acciones = elemento('div', undefined, 'd-flex flex-wrap justify-content-end gap-2');
   const borradorBoton = botonTecnico('Guardar borrador');
   const enviar = botonTecnico('Enviar a aprobación', 'btn-primary');
   enviar.type = 'submit';
@@ -171,7 +259,9 @@ function formularioInforme(ot, catalogo, guardar) {
     return {
       informe: {
         ...valoresTecnicos(controles),
-        coberturaRevisada: confirmacion.checked,
+        detalleCausa: detalleCausa.disabled ? '' : detalleCausa.value.trim(),
+        trabajos: trabajos.leer(),
+        pruebasCatalogo: pruebasCatalogo.leer(),
         mediciones: mediciones.leer(),
         equipoVerificacion: verificaciones.map(item => item.valores),
         repuestos: repuestos.leer(),
@@ -193,7 +283,12 @@ async function prepararTecnico() {
   if (!usuario) return;
   const inventario = await store.obtenerInventario();
   const equipos = new Map(inventario.equipos.map(equipo => [equipo.idActivo, equipo]));
-  const usuarios = new Map((await store.listarUsuarios()).map(item => [item.id, item.nombre]));
+  const familias = [...new Set(inventario.equipos.map(equipo => equipo.familia))];
+  const pruebasPorFamilia = new Map(await Promise.all(familias.map(async familia =>
+    [familia, await store.listarPruebas(familia)])));
+  const perfiles = await store.listarUsuarios();
+  const usuarios = new Map(perfiles.map(item => [item.id, item.nombre]));
+  const tecnicos = perfiles.filter(item => item.rol === 'tecnico');
   const prioridades = workflow.listarPlazos().map(item => item.prioridad);
   const dialogo = document.querySelector('#detalle-tecnico');
   const titulo = dialogo.querySelector('h2');
@@ -206,7 +301,7 @@ async function prepararTecnico() {
 
   function abrirDetalle(ot, mensaje = '') {
     const equipo = equipos.get(ot.idActivo);
-    titulo.textContent = `${ot.folio} · ${ot.estado}`;
+    titulo.textContent = `Orden de trabajo ${ot.folio.replace(/^OT\s+/, '')}`;
     resultado.textContent = mensaje;
     resultado.hidden = !mensaje;
     errorAccion.hidden = true;
@@ -222,17 +317,34 @@ async function prepararTecnico() {
     const local = informeTecnico.calendario(new Date());
     const vigencia = contrato && (local < contrato.fechaInicio ? 'No iniciado'
       : local > contrato.fechaVencimiento ? 'Vencido' : 'Vigente');
-    contenido.replaceChildren(elemento('p', `${equipo.nombre} · ${equipo.marca} ${equipo.modelo} · Serie ${equipo.serie}`),
-      fichaDatos([
-        ['Activo', equipo.idActivo], ['Familia', equipo.familia], ['Servicio', equipo.servicio],
-        ['Falla reportada', ot.falla], ['Comentario del servicio', ot.comentario],
-        ['Prioridad', ot.prioridad], ['Plazo de inicio', fechaHoraVisible(ot.limiteInicio)],
-        ['Plazo de cierre', fechaHoraVisible(ot.limiteCierre)],
+    const identificacion = fichaDatos([
+      ['N.º OT', ot.folio], ['Fecha de apertura', fechaHoraVisible(ot.fechaApertura)],
+      ['Equipo', equipo.nombre], ['Activo', equipo.idActivo],
+      ['Marca y modelo', `${equipo.marca} ${equipo.modelo}`], ['Serie', equipo.serie],
+      ['Servicio', equipo.servicio], ['Familia', equipo.familia],
+      ['Técnico asignado', usuarios.get(ot.responsableId)], ['Estado', ot.estado],
+      ['Prioridad', ot.prioridad], ['Plazo', workflow.estaAtrasada(ot) ? 'Atrasada' : 'En plazo'],
+      ['Plazo de inicio', fechaHoraVisible(ot.limiteInicio)], ['Plazo de cierre', fechaHoraVisible(ot.limiteCierre)]
+    ]);
+    identificacion.classList.add('identificacion-ot');
+    const celdas = Array.from(identificacion.children);
+    for (let indice = 0; indice < celdas.length; indice += 2) {
+      const par = elemento('div', undefined, 'dato-ot');
+      par.append(celdas[indice], celdas[indice + 1]);
+      identificacion.append(par);
+    }
+    const descripcion = seccionOT('1. Falla reportada por el usuario',
+      elemento('p', ot.falla, 'fw-semibold mb-1 text-break'));
+    if (ot.comentario) descripcion.append(elemento('p', ot.comentario, 'mb-0 text-break comentario-ot'));
+    const cobertura = elemento('details', undefined, 'contexto-ot');
+    cobertura.append(elemento('summary', 'Garantía y contrato'), fichaDatos([
         ['Garantía', `${local <= equipo.garantiaHasta ? 'Vigente' : 'Vencida'} · ${fechaVisible(equipo.garantiaHasta)}`],
         ['Contrato', contrato ? `${vigencia} · ${fechaVisible(contrato.fechaInicio)} a ${fechaVisible(contrato.fechaVencimiento)}` : 'Sin contrato asociado'],
         ...(contrato ? [['Proveedor', contrato.proveedor]] : []),
         ...(vigencia === 'Vigente' ? [['Cobertura', contrato.cobertura], ['Exclusiones', contrato.exclusiones]] : [])
-      ]), detalles);
+      ]));
+    detalles.classList.add('contexto-ot');
+    contenido.replaceChildren(identificacion, cobertura, detalles, descripcion);
     if (workflow.estaAtrasada(ot)) contenido.prepend(elemento('p', 'OT atrasada.', 'alert alert-warning'));
 
     async function guardar(accion, datos = {}) {
@@ -278,14 +390,14 @@ async function prepararTecnico() {
         guardar('esperar', valoresTecnicos({ motivoEspera: motivo, comentario }));
       });
       espera.append(elemento('summary', 'Poner en espera'), formulario);
-      contenido.append(espera);
+      descripcion.before(espera);
     }
     if (['En proceso', 'En espera'].includes(ot.estado)) {
       const catalogo = inventario.repuestos.filter(item => item.compatibilidad.split(';')
         .some(modelo => modelo.trim() === equipo.modelo));
-      contenido.append(formularioInforme(ot, catalogo, guardar));
+      contenido.append(formularioInforme(ot, catalogo, pruebasPorFamilia.get(equipo.familia), tecnicos, guardar));
     } else if (ot.informe) {
-      contenido.append(elemento('h3', 'Informe enviado', 'h5 mt-3'), resumenInforme(ot.informe));
+      contenido.append(resumenInforme(ot.informe, usuarios, seccionOT));
     }
     if (!dialogo.open) dialogo.showModal();
   }

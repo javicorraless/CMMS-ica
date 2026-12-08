@@ -111,7 +111,11 @@ const store = (() => {
     const equipos = leerHoja(libro, 'Equipos', esquemas.Equipos);
     const contratos = leerHoja(libro, 'Contratos', esquemas.Contratos);
     const repuestos = leerHoja(libro, 'Repuestos', esquemas.Repuestos);
-    if (libro.SheetNames.length !== 3) throw new Error('El inventario debe tener exactamente tres hojas.');
+    const adicionales = libro.SheetNames.filter(nombre => !['Equipos', 'Contratos', 'Repuestos'].includes(nombre));
+    if (adicionales.length > 1 || (adicionales.length && !['Hoja1', 'Pruebas de verificación'].includes(adicionales[0]))) {
+      throw new Error('El inventario solo admite Equipos, Contratos, Repuestos y el catálogo de pruebas.');
+    }
+    const pruebas = adicionales.length ? leerPruebas(libro, adicionales[0]) : [];
     const idsContrato = new Set(contratos.map(contrato => contrato.idContrato));
     const modelos = new Set(equipos.map(equipo => equipo.modelo));
     for (const equipo of equipos) {
@@ -124,7 +128,39 @@ const store = (() => {
         if (!modelos.has(modelo)) throw new Error(`Repuesto ${repuesto.codigo}: no existe el modelo «${modelo}».`);
       }
     }
-    return { equipos, contratos, repuestos };
+    return { equipos, contratos, repuestos, pruebas };
+  }
+
+  function leerPruebas(libro, nombre) {
+    const [encabezados = [], ...filas] = XLSX.utils.sheet_to_json(libro.Sheets[nombre], {
+      header: 1, range: 0, defval: '', blankrows: true
+    });
+    const columnas = ['familia', 'prueba de verificacion', 'simulador o material', 'valores normales'];
+    const indiceReferencia = encabezados.findIndex(valor => typeof valor === 'string' && textoCatalogo(valor) === 'referencia');
+    const indices = columnas.map(columna => {
+      const indice = encabezados.findIndex(valor => typeof valor === 'string' && textoCatalogo(valor) === columna);
+      if (indice < 0) throw new Error(`${nombre}: falta la columna ${columna}.`);
+      return indice;
+    });
+    return filas.flatMap((fila, indice) => {
+      if (!fila.some(valor => String(valor).trim())) return [];
+      const [familia, prueba, material, valores] = indices.map(columna => String(fila[columna] ?? '').trim());
+      if (![familia, prueba, material, valores].every(Boolean)) {
+        throw new Error(`${nombre}, fila ${indice + 2}: completa las cuatro columnas del catálogo.`);
+      }
+      const referencia = String(fila[indiceReferencia] ?? '').trim();
+      return [{ familia, prueba, material, valores, referencia }];
+    });
+  }
+
+  function textoCatalogo(valor) {
+    return valor.trim().normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase('es-CL');
+  }
+
+  async function listarPruebas(familia) {
+    const { pruebas } = await obtenerInventario();
+    const claveFamilia = valor => textoCatalogo(valor).replace(/\bde\s+/g, '');
+    return pruebas.filter(prueba => claveFamilia(prueba.familia) === claveFamilia(familia));
   }
 
   async function obtenerInventario() {
@@ -258,8 +294,16 @@ const store = (() => {
         }
         const preparado = await prepararInforme(ot, datos.informe, datos.archivos);
         archivos = preparado.archivos;
+        const catalogoPruebas = await listarPruebas(equipo.familia);
+        const seleccion = [...new Set(preparado.informe.pruebasCatalogo ?? [])].filter(Boolean);
+        const pruebasCatalogo = seleccion.map(nombre => {
+          const prueba = catalogoPruebas.find(item => item.prueba === nombre)
+            ?? ot.borradorInforme?.pruebasCatalogo?.find(item => item.prueba === nombre);
+          if (!prueba) throw new Error('Selecciona una prueba del catálogo del equipo.');
+          return prueba;
+        });
         datos = {
-          informe: preparado.informe,
+          informe: { ...preparado.informe, pruebasCatalogo },
           repuestos: repuestos.filter(item => item.compatibilidad.split(';').some(modelo => modelo.trim() === equipo.modelo))
         };
       }
@@ -407,7 +451,7 @@ const store = (() => {
   }
 
   return {
-    obtenerInventario, listarUsuarios, iniciarSesion, obtenerSesion, cerrarSesion,
+    obtenerInventario, listarPruebas, listarUsuarios, iniciarSesion, obtenerSesion, cerrarSesion,
     obtenerDemo, obtenerAdjunto, restablecerDemo, abrirOT, listarNotificaciones,
     marcarNotificacionesLeidas, alCambiarDatos, obtenerPanelJefatura, actualizarOT, actualizarDisponibilidad
   };

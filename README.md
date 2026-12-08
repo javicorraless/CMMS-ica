@@ -167,9 +167,9 @@ La jefatura **no abre OT ni da la recepción conforme**.
 
 ### 4.5 Técnico
 - **Mis órdenes de trabajo** muestra solo las OT activas a cargo del técnico y los equipos asociados, ordenadas por prioridad y plazo, con aviso en las atrasadas.
-- Se llega al mismo detalle desde **Ver OT** o desde la notificación. El detalle muestra los datos del equipo, la falla, los plazos, la garantía, el contrato y el historial.
+- Se llega a la misma ficha desde **Ver OT** o desde la notificación. Después de los datos de la OT, el equipo y el técnico asignado, aparecen **Garantía y contrato** e **Historial de la OT** como secciones desplegables. Luego se muestran siete secciones numeradas que cubren la falla reportada, el diagnóstico técnico, los trabajos realizados, los materiales y repuestos, la verificación técnica y seguridad, el tiempo de intervención y el veredicto. El apartado **7. Veredicto** reúne el selector y el campo de observaciones y recomendaciones.
 - **Iniciar** pasa una OT asignada a **En proceso** y habilita el informe y **Poner en espera**. La espera exige motivo y comentario. **Reanudar** devuelve la OT a **En proceso**.
-- Consultar el proveedor y la vigencia del contrato. La cobertura y las exclusiones aparecen cuando el contrato está vigente. El técnico confirma la revisión en el informe.
+- Consultar el proveedor y la vigencia del contrato. La cobertura y las exclusiones aparecen cuando el contrato está vigente.
 - **Guardar borrador** conserva el informe y sus adjuntos en el navegador. **Enviar a aprobación** valida el informe, pasa la OT a **Por aprobar** y notifica a jefatura (sección 7).
 - Después de enviarlo, el informe no se puede editar, salvo devolución.
 
@@ -287,18 +287,17 @@ Los plazos son valores propuestos para la demostración; ajustar según la pauta
 
 | Sección | Campos | Obligatorio |
 |---|---|:---:|
-| Diagnóstico | Falla verificada (Sí / No), descripción | ✔ |
-| Causa de la falla | Desgaste, error de uso, falla electrónica, falla mecánica, accesorio, software, alimentación eléctrica, no se detectó falla, otra | ✔ |
-| Tareas realizadas | Qué se hizo para reparar; ejecutado por personal interno o proveedor | ✔ |
+| Diagnóstico | Descripción del diagnóstico técnico | ✔ |
+| Causa de la falla | Desgaste, error de uso, falla electrónica, falla mecánica, accesorio, software, alimentación eléctrica, no se detectó falla u otra. Al elegir **Otra**, se pide describirla | ✔ |
+| Trabajos realizados | Debajo de Diagnóstico. Permite agregar acciones numeradas con una descripción y el técnico interno que ejecutó cada una | Al menos una acción completa |
 | Repuestos | Selección desde el catálogo compatible y cantidad; costo calculado | Si se usaron |
-| Verificación funcional | Pruebas realizadas y resultado (Aprobada / Rechazada) | ✔ |
+| Verificación funcional | Selección de pruebas del catálogo por familia y resultado de la verificación (Aprobada / Rechazada) | Resultado obligatorio |
 | Mediciones | Parámetro, unidad, referencia, mínimo, máximo, medido; Cumple / No cumple calculado | Al menos una |
 | Seguridad eléctrica | Aprobada / Rechazada / No aplica | ✔ |
 | Equipo de verificación | Nombre, marca, modelo, serie, N° de certificado, fecha de calibración y vencimiento | Al menos uno |
 | Certificado de calibración | Archivo adjunto por cada equipo de verificación | ✔ |
-| Tiempos | Inicio y término de la intervención, horas-hombre (las esperas las calcula el sistema) | ✔ |
+| Tiempos | Inicio y término de la intervención, horas-hombre con flechas para subir o bajar de a 0,5 h. El sistema calcula las esperas | ✔ |
 | Costos | Mano de obra, repuestos, servicio externo, total | Si se usaron repuestos |
-| Cobertura | Confirmación de que se revisaron garantía y contrato (proveedor, cobertura, exclusiones y vigencia) | ✔ |
 | Resultado | Reparado / Reparado con observaciones / No reparado | ✔ |
 | Veredicto final | Operativo / Operativo con observaciones / Fuera de servicio / Propuesto para baja | ✔ |
 | Observaciones | Observaciones y recomendaciones | — |
@@ -391,7 +390,15 @@ Filtros por prioridad y familia. Las barras se construyen con componentes de Boo
 
 ### 9.1 Excel (`data/inventario.xlsx`)
 
-Lo prepara el autor del proyecto, con tres hojas. Los encabezados van en la fila 1, escritos exactamente así. Las fechas pueden ingresarse como fecha de Excel o texto `dd-mm-aaaa`; los montos, en pesos chilenos y solo con números.
+Lo prepara el autor del proyecto. Las hojas base son `Equipos`, `Contratos` y `Repuestos`. Puede incluir una cuarta hoja `Pruebas de verificación`; se admite también el nombre `Hoja1` del archivo actual. Los encabezados van en la fila 1. Las fechas pueden ingresarse como fecha de Excel o texto `dd-mm-aaaa`; los montos, en pesos chilenos y solo con números.
+
+#### Hoja opcional `Pruebas de verificación`
+
+| familia | Prueba de verificación | Simulador o material | Valores normales |
+|---|---|---|---|
+| Familia del equipo | Nombre de la prueba | Instrumento o insumo indicado | Criterio descriptivo aportado en el catálogo |
+
+En el apartado **5. Verificación técnica y Seguridad**, el técnico puede agregar varias pruebas de la familia del equipo. Cada selección muestra el material y el criterio descriptivo del Excel. Si se agrega la columna opcional **Referencia**, se muestra su contenido debajo del criterio. Las mediciones y los certificados siguen el flujo del informe. Para evaluar automáticamente se requieren referencias verificadas por prueba, límites numéricos con sus unidades o un criterio cualitativo explícito, y la indicación de si el instrumento requiere calibración.
 
 #### Hoja `Equipos`
 

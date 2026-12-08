@@ -285,7 +285,7 @@ async function prepararJefatura() {
       contrato, activo
     ] : [activo, contrato];
     detalle.replaceChildren(cabecera, fichaOT, acciones, ...fichas,
-      historialOT(ot), bloque('Informe', resumenInforme(ot.informe)));
+      historialOT(ot), bloque('Informe', resumenInforme(ot.informe, nombres)));
   }
 
   function cargaTecnico(tecnico) {

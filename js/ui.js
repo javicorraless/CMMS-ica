@@ -56,6 +56,16 @@ function fichaDatos(campos) {
   return ficha;
 }
 
+function fichaPruebaCatalogo(prueba) {
+  const ficha = fichaDatos([
+    ['Simulador o material', prueba.material],
+    ['Criterio del catálogo', prueba.valores],
+    ['Referencia', prueba.referencia || 'Sin referencia registrada']
+  ]);
+  for (const etiqueta of ficha.querySelectorAll('dt')) etiqueta.classList.add('fw-normal');
+  return ficha;
+}
+
 function descargarCertificado(id, nombre) {
   const zona = elemento('div', undefined, 'mb-2');
   const boton = elemento('button', nombre || 'Descargar certificado', 'btn btn-sm btn-outline-primary text-break');
@@ -84,38 +94,90 @@ function descargarCertificado(id, nombre) {
   return zona;
 }
 
-function resumenInforme(informe) {
+function resumenInforme(informe, nombres, seccionOT) {
   if (!informe) return elemento('p', 'Sin informe enviado.');
   const resumen = elemento('div', undefined, 'mt-2');
   const campos = informeTecnico.campos.map(([campo, etiqueta, tipo]) => {
     let valor = informe[campo];
-    if (campo === 'fallaVerificada' && typeof valor === 'boolean') valor = valor ? 'Sí' : 'No';
+    if (campo === 'causa' && valor === 'Otra' && informe.detalleCausa) valor = `Otra · ${informe.detalleCausa}`;
     if (tipo === 'datetime-local' && valor) valor = fechaHoraVisible(valor);
     return [etiqueta, valor];
   });
-  resumen.append(fichaDatos([...campos, ['Cobertura revisada', informe.coberturaRevisada ? 'Sí' : 'No']]));
+  const esTiempo = ([etiqueta]) => ['Inicio de la intervención', 'Término de la intervención', 'Horas-hombre'].includes(etiqueta);
+  const esDiagnostico = ([etiqueta]) => ['Causa de la falla', 'Diagnóstico'].includes(etiqueta);
+  const esVeredicto = ([etiqueta]) => ['Veredicto', 'Observaciones y recomendaciones'].includes(etiqueta);
+  const esSeguridad = ([etiqueta]) => ['Seguridad eléctrica', 'Resultado'].includes(etiqueta);
+  const destinoTrabajos = seccionOT ? seccionOT('3. Trabajos realizados') : resumen;
+  if (seccionOT) resumen.append(seccionOT('2. Diagnóstico técnico', fichaDatos(campos.filter(esDiagnostico))), destinoTrabajos);
+  else resumen.append(fichaDatos(campos));
+  const trabajos = informe.trabajos ?? (informe.tareas
+    ? [{ descripcion: informe.tareas, ejecutadoPor: informe.ejecutadoPor }] : []);
+  if (trabajos.length) {
+    const lista = elemento('ol', undefined, 'mb-3');
+    for (const trabajo of trabajos) {
+      const fila = elemento('li', undefined, 'mb-2 text-break');
+      const ejecutor = nombres.get(trabajo.ejecutadoPor) ?? trabajo.ejecutadoPor;
+      fila.append(elemento('div', trabajo.descripcion), elemento('small', `Ejecutado por: ${ejecutor || 'Sin información'}`));
+      lista.append(fila);
+    }
+    if (!seccionOT) destinoTrabajos.append(elemento('h4', 'Trabajos realizados', 'h6 mt-3'));
+    destinoTrabajos.append(lista);
+  }
+  const verificacion = seccionOT ? seccionOT('5. Verificación técnica y Seguridad',
+    fichaDatos(campos.filter(campo => !esDiagnostico(campo) && !esTiempo(campo) &&
+      !esVeredicto(campo) && !esSeguridad(campo)))) : resumen;
+  for (const prueba of informe.pruebasCatalogo ?? []) {
+    verificacion.append(elemento('h4', prueba.prueba, 'h6 mt-3'), fichaPruebaCatalogo(prueba));
+  }
   for (const medicion of informe.mediciones ?? []) {
-    resumen.append(elemento('h4', 'Medición', 'h6 mt-3'), fichaDatos([
+    verificacion.append(elemento('h4', 'Medición', 'h6 mt-3'), fichaDatos([
       ...informeTecnico.camposMedicion.map(([campo, etiqueta]) => [etiqueta, medicion[campo]]),
       ['Cumplimiento', (medicion.cumple ?? (medicion.medido >= medicion.minimo && medicion.medido <= medicion.maximo))
         ? 'Cumple' : 'No cumple']
     ]));
   }
   for (const equipo of informe.equipoVerificacion ?? []) {
-    resumen.append(elemento('h4', 'Equipo de verificación', 'h6 mt-3'), fichaDatos(
+    verificacion.append(elemento('h4', 'Equipo de verificación', 'h6 mt-3'), fichaDatos(
       informeTecnico.camposEquipo.map(([campo, etiqueta, tipo]) =>
         [etiqueta, tipo === 'date' ? fechaVisible(equipo[campo]?.slice(0, 10)) : equipo[campo]])
     ));
-    if (equipo.adjuntoId) resumen.append(descargarCertificado(equipo.adjuntoId, equipo.nombreArchivo));
+    if (equipo.adjuntoId) verificacion.append(descargarCertificado(equipo.adjuntoId, equipo.nombreArchivo));
   }
-  if (informe.repuestos?.length) {
+  if (seccionOT) verificacion.append(fichaDatos(campos.filter(esSeguridad)));
+  const destinoRepuestos = seccionOT ? seccionOT('4. Materiales y repuestos utilizados') : resumen;
+  if (seccionOT) {
+    if (informe.repuestos?.length) {
+      const tabla = elemento('table', undefined, 'table table-sm table-bordered align-middle mb-2');
+      tabla.setAttribute('aria-label', 'Repuestos utilizados');
+      const cabecera = tabla.createTHead().insertRow();
+      for (const titulo of ['Código', 'Repuesto', 'Cantidad', 'Costo unitario']) {
+        const columna = elemento('th', titulo);
+        columna.scope = 'col';
+        cabecera.append(columna);
+      }
+      const cuerpo = tabla.createTBody();
+      for (const repuesto of informe.repuestos) {
+        cuerpo.insertRow().append(...[repuesto.codigo, repuesto.nombre ?? repuesto.codigo, repuesto.cantidad,
+          repuesto.costoUnitario == null ? 'Sin información' : moneda.format(repuesto.costoUnitario)]
+          .map(valor => elemento('td', valor)));
+      }
+      const contenedor = elemento('div', undefined, 'table-responsive');
+      contenedor.append(tabla);
+      destinoRepuestos.append(contenedor);
+    } else {
+      destinoRepuestos.append(elemento('p', 'Sin repuestos registrados.', 'mb-0'));
+    }
+  } else if (informe.repuestos?.length) {
     resumen.append(elemento('h4', 'Repuestos utilizados', 'h6 mt-3'), fichaDatos(informe.repuestos.map(repuesto =>
       [repuesto.nombre ?? repuesto.codigo, `${repuesto.cantidad} · ${moneda.format(repuesto.costo)}`])));
   }
-  if (informe.costos) resumen.append(fichaDatos([
+  if (informe.costos) destinoRepuestos.append(fichaDatos([
     ['Mano de obra', moneda.format(informe.costos.manoObra)], ['Repuestos', moneda.format(informe.costos.repuestos)],
     ['Servicio externo', moneda.format(informe.costos.servicioExterno)], ['Total', moneda.format(informe.costos.total)]
   ]));
+  if (seccionOT) resumen.append(destinoRepuestos, verificacion,
+    seccionOT('6. Tiempo de intervención', fichaDatos(campos.filter(esTiempo))),
+    seccionOT('7. Veredicto', fichaDatos(campos.filter(esVeredicto))));
   return resumen;
 }
 

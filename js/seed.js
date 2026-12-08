@@ -91,15 +91,16 @@ function crearDemo(equipos) {
     ].join('-');
     const [plazoInicio, plazoCierre] = { Alta: [2, 24], Media: [8, 72], Baja: [24, 168] }[equipo.criticidad];
     const informe = envios.length ? {
-      fallaVerificada: true, diagnostico: falla, causa: 'Desgaste', tareas: 'Inspección, ajuste y prueba funcional.',
-      ejecutadoPor: 'Personal interno', repuestos: [], verificacionFuncional: 'Aprobada',
+      diagnostico: falla, causa: 'Desgaste',
+      trabajos: [{ descripcion: 'Inspección, ajuste y prueba funcional.', ejecutadoPor: responsableId }],
+      repuestos: [], verificacionFuncional: 'Aprobada',
       pruebas: 'Encendido y prueba de imagen según el equipo.', seguridadElectrica: 'No aplica',
       mediciones: [{ parametro: 'Tensión de prueba', unidad: 'V', referencia: 5, minimo: 4.8, maximo: 5.2, medido: 5 }],
       equipoVerificacion: [{ nombre: 'Multímetro de demostración', marca: 'Simulada', modelo: 'DEMO',
         serie: 'SIM-001', numeroCertificado: 'CAL-DEMO', fechaCalibracion: fechaEn(-720),
         vencimientoCalibracion: fechaEn(720), adjuntoId: `${id}-cal` }],
       fechaInicio: fechaEn(inicio), fechaTermino: fechaEn(envios[0]),
-      horasHombre: motivo ? 0.5 : envios[0] - inicio - (indice === 9 ? 2 : 0), coberturaRevisada: true,
+      horasHombre: motivo ? 0.5 : envios[0] - inicio - (indice === 9 ? 2 : 0),
       resultado: 'Reparado', veredicto: 'Operativo', observaciones: 'Registro de demostración.'
     } : null;
     return [{

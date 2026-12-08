@@ -107,7 +107,7 @@ const workflow = (() => {
         if (ot.estado !== 'En proceso') throw new Error('Reanuda la OT antes de enviar el informe.');
         paso.estadoNuevo = 'Por aprobar';
         cambios = {
-          informe: informeTecnico.validar(datos.informe, ot, datos.repuestos, paso.fecha),
+          informe: informeTecnico.validar(datos.informe, ot, datos.repuestos, paso.fecha, tecnicos),
           borradorInforme: null, revisionInforme: null
         };
         break;

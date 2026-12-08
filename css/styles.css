@@ -71,6 +71,58 @@ body {
 }
 
 .reporte::backdrop { background: rgb(10 25 46 / 55%); }
+.detalle-ot-tecnico {
+  width: min(60rem, calc(100% - 1.5rem));
+  padding: clamp(.875rem, 3vw, 2rem);
+}
+
+.cabecera-ot {
+  color: var(--azul-cabecera);
+  border-bottom: 2px solid var(--azul-principal);
+  padding-bottom: 1rem;
+  margin-bottom: 1rem;
+}
+
+.identificacion-ot {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
+  border: 1px solid var(--borde);
+  gap: 1px;
+  background: var(--borde);
+}
+
+.dato-ot {
+  display: grid;
+  grid-template-columns: minmax(6.5rem, 38%) 1fr;
+  background: white;
+}
+
+.dato-ot > * { margin: 0; padding: .5rem .65rem; }
+.dato-ot dt { background: #edf4fc; color: var(--azul-cabecera); }
+.seccion-ot { margin-block: 1.5rem; }
+.seccion-ot-titulo {
+  border-bottom: 1px solid var(--borde);
+  color: var(--azul-cabecera);
+  font-size: 1.125rem;
+  padding-bottom: .5rem;
+  margin-bottom: .875rem;
+}
+.campo-diagnostico { display: grid; gap: .25rem .75rem; }
+@media (min-width: 576px) {
+  .campo-diagnostico {
+    grid-template-columns: 11rem minmax(0, 1fr);
+    align-items: baseline;
+  }
+}
+.contexto-ot { margin-bottom: .75rem; }
+.contexto-ot summary { color: var(--azul-activo); font-weight: 600; }
+.comentario-ot { white-space: pre-wrap; }
+.seccion-ot thead th {
+  background: var(--azul-cabecera);
+  color: white;
+}
+.horas-hombre { appearance: textfield; }
+.horas-hombre::-webkit-inner-spin-button,
+.horas-hombre::-webkit-outer-spin-button { appearance: none; }
 #opciones-falla .btn { min-height: 44px; display: grid; place-items: center; }
 [aria-pressed="true"] { background: var(--azul-principal); color: white; }
 summary.btn { min-height: 44px; }
