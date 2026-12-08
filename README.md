@@ -101,7 +101,7 @@ La pantalla de inicio muestra estos usuarios para facilitar la evaluación.
 ### 4.3 Servicio clínico: Centro de Endoscopía (máxima simplicidad)
 Meta: **abrir una OT en 3 clics, sin necesidad de escribir** (salvo si la falla es "Otra").
 
-1. Ver los equipos de su servicio, en tarjetas que muestran **solo nombre común, marca, modelo y N° de serie**, más el aviso de disponibilidad (sección 5). Incluye buscador.
+1. Ver los equipos de su servicio, en tarjetas que muestran **solo nombre común, marca, modelo y N° de serie**, más el aviso de disponibilidad (sección 5). Incluye buscador y filtros combinables por equipo, marca y modelo.
 2. Pulsar **"Reportar falla"** en el equipo.
 3. Elegir con un botón una de las **fallas frecuentes de la familia de ese equipo** (ver más abajo).
 4. Pulsar **Enviar**.
@@ -111,7 +111,7 @@ Además:
 - **Cancelar** y la **X** de la esquina superior derecha cierran la ventana de reporte sin crear una OT.
 - El servicio **no decide si el equipo puede seguir usándose**. Al enviar, ve **"No usar: pendiente de evaluación"**.
 - Si el equipo ya tiene una OT activa, se muestra su estado y no se permite duplicarla.
-- Pestaña **"Mis solicitudes"** con estado, fecha de apertura, plazo e historial resumido.
+- Pestaña **"Mis solicitudes"** con búsqueda por folio, equipo o falla, y filtros combinables por estado de la OT, equipo, marca y fecha de solicitud. Cada solicitud muestra su fecha de apertura, plazo e historial resumido.
 - Pestaña **"Por recepcionar"**, con contador, para dar la recepción conforme (sección 7.3).
 - Campana de **notificaciones** con contador de no leídas.
 - Botón **"Actualizar"** en las tres vistas para traer los cambios del repositorio.
@@ -243,7 +243,7 @@ Reglas:
 - Una **OT activa** es la que no está *Cerrada* ni *Anulada*.
 - El tiempo corre desde la apertura hasta la recepción conforme, incluidas las esperas, la aprobación y la recepción.
 - Cada cambio de estado se registra en el historial (fecha, usuario, estado anterior, estado nuevo y comentario).
-- Cada cambio de estado genera una notificación al servicio solicitante. Asignar notifica además al técnico; abrir una OT, enviarla a aprobación y responder la recepción notifican a la jefatura. Una recepción no conforme notifica además al técnico.
+- Cada cambio de estado genera una notificación al servicio solicitante. Asignar y devolver notifican además al técnico; abrir una OT, enviarla a aprobación y responder la recepción notifican a la jefatura. Una recepción no conforme notifica además al técnico.
 - Anular, poner en espera, devolver y declarar no conforme exigen un comentario.
 - Poner en espera exige elegir un motivo: **Repuesto** si falta una pieza para continuar, **Escalado a proveedor o servicio externo** si el caso ya se derivó, **Equipo no entregado por el servicio** si el equipo aún no está disponible para intervenir, u **Otro**. El comentario obligatorio deja constancia de lo que está pendiente.
 
@@ -314,13 +314,17 @@ Los límites configurados son referencias del ejercicio académico. La impedanci
 
 ### 7.2 Aprobación, firma y liberación (jefatura)
 
-1. La jefatura ve el informe, los adjuntos y una **lista de verificación documental** con lo completo y lo pendiente.
-2. Si algo falta o está mal, **devuelve** la OT con un comentario.
+1. La jefatura ve el informe, los adjuntos y un resumen de las verificaciones automáticas del sistema (calibración vigente, seguridad eléctrica y coherencia del veredicto). Como el sistema no deja enviar informes incompletos, no hay lista de pendientes.
+2. Si, a su criterio, se requieren más pruebas, o no comparte el veredicto, devuelve la OT con un motivo y un comentario que indique qué hacer. La OT vuelve a **En proceso** y el técnico puede corregirla conservando sus adjuntos.
 3. Si está todo, confirma la declaración *"Revisé el informe y su documentación, y valido el veredicto sobre el uso clínico del equipo"*. Si no comparte el veredicto, devuelve la OT.
 4. **Firma** dibujando en pantalla (mouse o dedo).
 5. La OT pasa a **Por recepcionar**, queda registrada la fecha y hora de liberación y se notifica al servicio.
 
-Sin firma y documentación completa no se puede liberar.
+Sin la declaración y la firma no se puede liberar.
+
+Para probar la asignación y liberación, usa `ENDO-018` u otro equipo sin garantía vigente. El `ENDO-020` permanece en garantía hasta el 28-05-2027 según el inventario y se usa para probar el bloqueo de asignación.
+
+La gestión de OT con garantía o contrato vigente tendrá un flujo de proveedor separado, pendiente para después de completar el flujo correctivo actual.
 
 ### 7.3 Recepción conforme y cierre (servicio clínico)
 
@@ -599,8 +603,8 @@ config/
   *Listo cuando:* en la pantalla principal de la jefatura solo aparecen equipos con OT activa. Para un equipo sin garantía vigente, jefatura puede asignar la OT, se actualiza la carga del técnico y la asignación queda en el historial. Para un equipo en garantía, se bloquea la asignación y se abre la ficha de Contrato y SLA con el aviso y el contacto.
 - [x] **Fase 4 – Informe técnico:** inicio, esperas con motivo, reanudación, borrador, adjuntos locales y envío a aprobación. Implementada, pendiente de verificación funcional por el autor.
   *Listo cuando:* no se puede enviar sin los campos obligatorios ni con calibración vencida.
-- [ ] **Fase 5 – Validación y liberación:** lista de verificación, devolución, firma de la jefatura y liberación.
-  *Listo cuando:* el equipo solo se libera con documentación completa y firma, y la OT queda *Por recepcionar*.
+- [x] **Fase 5 – Validación y liberación:** resumen de verificaciones, devolución, firma de la jefatura y liberación. Finalizada por el autor.
+  *Listo cuando:* jefatura confirma la declaración y firma, el sistema vuelve a validar el informe y la OT queda *Por recepcionar*.
 - [ ] **Fase 6 – Recepción conforme y cierre:** vista "Por recepcionar", conforme o no conforme, cierre y tiempos por etapa en el detalle.
   *Listo cuando:* la OT solo se cierra con recepción conforme, un no conforme la devuelve y las seis etapas suman el tiempo total.
 - [ ] **Fase 7 – Historial en el repositorio:** conexión con clave, archivos por OT y traslado a `OT's cerradas`.
@@ -630,6 +634,13 @@ config/
 7. Como `endoscopia`, abrir **"Por recepcionar"**, registrar nombre y cargo, marcar **Conforme** y firmar. La OT se cierra y el equipo aparece **"Disponible para uso clínico"**.
 8. Como `jefe`, mostrar los tiempos por etapa, el descuento de repuestos y, si está disponible, el dashboard.
 9. Mostrar en GitHub la carpeta de la OT en `OT's cerradas` y consultarla desde otro navegador, sin clave.
+
+### Prueba local de la Fase 5
+
+1. Usa `ENDO-018` u otro equipo sin garantía vigente. En el mismo navegador, reporta la falla como `endoscopia`, asigna la OT a `tecnico1` como `jefe` y envía el informe como técnico responsable. Incluye una prueba con resultado medido y el veredicto. Adjunta un certificado de calibración vigente cuando la prueba o la seguridad eléctrica lo requieran.
+2. Como `jefe`, abre **Informe técnico**, revisa **Verificaciones del sistema** y devuelve la OT con un motivo y un comentario. Como `tecnico1`, comprueba que puedes leerlos, corregir el borrador y reenviarlo conservando los adjuntos.
+3. Como `jefe`, abre **Firmar y liberar**. Comprueba que la confirmación queda deshabilitada sin firma y sin la declaración marcada. Marca la casilla, firma y confirma.
+4. Si el veredicto es operativo, como `endoscopia` comprueba que el aviso sea **Liberado para entrega: falta recepción conforme** y que la OT siga **Por recepcionar**.
 
 ### Prueba de contrato vencido
 

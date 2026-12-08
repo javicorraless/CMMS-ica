@@ -81,27 +81,38 @@ function fichaPruebaCatalogo(prueba) {
 
 function descargarCertificado(id, nombre) {
   const zona = elemento('div', undefined, 'mb-2');
-  const boton = elemento('button', nombre || 'Descargar certificado', 'btn btn-sm btn-outline-primary text-break');
-  boton.type = 'button';
+  const enlace = elemento('a', nombre ? `Abrir certificado: ${nombre}` : 'Abrir certificado',
+    'btn btn-sm btn-outline-primary text-break');
+  enlace.href = '#';
   const estado = elemento('small', undefined, 'd-block text-danger');
   estado.setAttribute('role', 'status');
-  zona.append(boton, estado);
-  boton.addEventListener('click', async () => {
-    boton.disabled = true;
+  zona.append(enlace, estado);
+  let cargando = false;
+  enlace.addEventListener('click', async evento => {
+    evento.preventDefault();
+    if (cargando) return;
+    cargando = true;
+    const ventana = window.open('about:blank', '_blank');
+    if (ventana) ventana.opener = null;
     estado.textContent = '';
     try {
       const adjunto = await store.obtenerAdjunto(id);
       if (!adjunto) throw new Error('El certificado no está disponible en este navegador.');
       const url = URL.createObjectURL(adjunto.archivo);
-      const enlace = document.createElement('a');
-      enlace.href = url;
-      enlace.download = adjunto.nombreArchivo;
-      enlace.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      if (ventana && !ventana.closed) ventana.location.replace(url);
+      else {
+        const abrir = elemento('a', 'Ver certificado en una pestaña nueva');
+        abrir.href = url;
+        abrir.target = '_blank';
+        abrir.rel = 'noopener';
+        estado.append(abrir);
+      }
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch (error) {
+      ventana?.close();
       estado.textContent = error.message;
     } finally {
-      boton.disabled = false;
+      cargando = false;
     }
   });
   return zona;
@@ -187,6 +198,17 @@ function resumenInforme(informe, nombres) {
     destinoTrabajos.append(lista);
   }
   const verificacion = seccionOT('5. Verificación técnica y Seguridad');
+  if (informe.pruebas && !informe.pruebasCatalogo?.length) {
+    verificacion.append(fichaDatos([
+      ['Pruebas funcionales realizadas', informe.pruebas], ['Verificación funcional', informe.verificacionFuncional]
+    ]));
+  }
+  for (const medida of informe.mediciones ?? []) {
+    verificacion.append(fichaDatos([
+      ['Parámetro medido', medida.parametro], ['Valor medido', `${medida.medido} ${medida.unidad ?? ''}`.trim()],
+      ['Referencia', medida.referencia], ['Límite mínimo', medida.minimo], ['Límite máximo', medida.maximo]
+    ]));
+  }
   const instrumentos = informe.equipoVerificacion ?? [];
   for (const [indice, prueba] of (informe.pruebasCatalogo ?? []).entries()) {
     verificacion.append(elemento('h4', prueba.prueba, 'h6 mt-3'), fichaPruebaCatalogo(prueba));
@@ -344,15 +366,20 @@ async function prepararVista() {
   if (!usuario) return;
   const { equipos } = await store.obtenerInventario();
   const visibles = equipos.filter(equipo => equipo.servicio === usuario.servicio);
+  const filtros = document.querySelector('#filtros-equipos');
+  const camposFiltro = ['nombre', 'marca', 'modelo'];
+  for (const campo of camposFiltro) llenarFiltro(filtros, campo, visibles.map(equipo => equipo[campo]));
   let ordenes;
   const servicio = prepararServicio(visibles, actualizar);
   const notificaciones = prepararNotificaciones(actualizar, ot => servicio.destinoSolicitud(ot.id));
 
   function renderizar() {
     const texto = buscar.value.trim().toLocaleLowerCase('es-CL');
+    const valores = camposFiltro.map(campo => [campo, filtros.elements.namedItem(campo).value]);
     const coincidencias = visibles.filter(equipo => {
       const campos = [equipo.nombre, equipo.marca, equipo.modelo, equipo.serie];
-      return campos.some(campo => campo.toLocaleLowerCase('es-CL').includes(texto));
+      return valores.every(([campo, valor]) => !valor || equipo[campo] === valor) &&
+        campos.some(campo => campo.toLocaleLowerCase('es-CL').includes(texto));
     });
     const tarjetas = coincidencias.map(equipo => {
       const delEquipo = ordenes.filter(ot => ot.idActivo === equipo.idActivo);
@@ -374,8 +401,11 @@ async function prepararVista() {
   }
 
   await actualizar();
-  buscar.disabled = false;
+  filtros.querySelector('fieldset').disabled = false;
   buscar.addEventListener('input', renderizar);
+  filtros.addEventListener('change', renderizar);
+  filtros.addEventListener('submit', evento => evento.preventDefault());
+  filtros.addEventListener('reset', () => queueMicrotask(renderizar));
   store.alCambiarDatos(() => actualizar().catch(mostrarError));
 }
 

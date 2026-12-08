@@ -88,7 +88,10 @@ function camposInstrumento(fila, datos, nombreCatalogo) {
   const definiciones = nombreCatalogo
     ? informeTecnico.camposEquipo.filter(([campo]) => campo !== 'nombre')
     : informeTecnico.camposEquipo;
-  const controles = controlesInforme(campos, definiciones, datos);
+  const controles = controlesInforme(campos, definiciones, {
+    ...datos, fechaCalibracion: datos.fechaCalibracion?.slice(0, 10),
+    vencimientoCalibracion: datos.vencimientoCalibracion?.slice(0, 10)
+  });
   fila.append(campos);
   const certificado = campoTecnico(fila,
     ['archivo', 'Certificado de calibración (JPG, PNG o PDF, hasta 2 MB)', 'file']);
@@ -106,7 +109,7 @@ function camposInstrumento(fila, datos, nombreCatalogo) {
   });
 }
 
-function formularioSeguridad(guardada, equipos, leerInstrumentos) {
+function formularioSeguridad(guardada, leerInstrumentos) {
   const { config, filas, evaluar } = seguridadElectrica;
   const inicial = guardada && typeof guardada === 'object' ? guardada : {
     aplica: ['Sí Aplica', 'Aprobada', 'Rechazada'].includes(guardada) ? true
@@ -142,7 +145,7 @@ function formularioSeguridad(guardada, equipos, leerInstrumentos) {
   const instrumentos = elemento('div');
   const instrumento = campoTecnico(instrumentos, ['instrumentoId', 'Instrumento', []]);
   const aviso = elemento('p', 'Agrega primero un equipo de verificación', 'alert alert-warning mt-2');
-  instrumentos.append(aviso, equipos);
+  instrumentos.append(aviso);
   const resultado = elemento('output', undefined, 'fw-semibold');
   resultado.setAttribute('aria-live', 'polite');
   const observaciones = elemento('div', undefined, 'mt-3');
@@ -245,7 +248,10 @@ function formularioSeguridad(guardada, equipos, leerInstrumentos) {
 
 function formularioInforme(ot, catalogo, catalogoPruebas, tecnicos, guardar) {
   const primerInicio = ot.historial.find(paso => paso.estadoNuevo === 'En proceso')?.fecha ?? ot.fechaApertura;
-  const borrador = ot.borradorInforme ?? { fechaInicio: fechaHoraLocalInforme(primerInicio) };
+  const borrador = { ...(ot.borradorInforme ?? { fechaInicio: fechaHoraLocalInforme(primerInicio) }) };
+  for (const campo of ['fechaInicio', 'fechaTermino']) {
+    if (borrador[campo]?.endsWith('Z')) borrador[campo] = fechaHoraLocalInforme(borrador[campo]);
+  }
   const formulario = elemento('form');
   formulario.noValidate = true;
   const principales = elemento('div', undefined, 'row row-cols-1 row-cols-md-2 g-3 mb-3');
@@ -410,7 +416,7 @@ function formularioInforme(ot, catalogo, catalogoPruebas, tecnicos, guardar) {
   veredicto.classList.add('campo-diagnostico', 'mb-3');
   const observaciones = controles.observaciones.closest('label');
   controles.observaciones.rows = 4;
-  const seguridad = formularioSeguridad(borrador.seguridadElectrica, equipos.bloque,
+  const seguridad = formularioSeguridad(borrador.seguridadElectrica,
     () => leerEquipos().map(item => item.valores));
   formulario.append(
     seccionOT('2. Diagnóstico técnico', diagnostico),
@@ -419,7 +425,7 @@ function formularioInforme(ot, catalogo, catalogoPruebas, tecnicos, guardar) {
     seccionOT('5. Verificación técnica y Seguridad',
       elemento('h4', 'Pruebas funcionales realizadas', 'h6 mb-3'),
       ...(pruebasDisponibles.size ? [pruebasCatalogo.bloque] : []),
-      elemento('h4', 'Seguridad eléctrica', 'h6 mb-3'), seguridad.bloque),
+      equipos.bloque, elemento('h4', 'Seguridad eléctrica', 'h6 mb-3'), seguridad.bloque),
     seccionOT('6. Tiempo de intervención', tiempos),
     seccionOT('7. Veredicto', veredicto, observaciones)
   );
@@ -437,15 +443,16 @@ function formularioInforme(ot, catalogo, catalogoPruebas, tecnicos, guardar) {
   acciones.append(borradorBoton, enviar);
   formulario.append(acciones);
 
-  function datosInforme(enviarInforme = false) {
+  function datosInforme() {
     const pruebas = leerPruebas();
     const datosSeguridad = seguridad.leer();
     const evaluacion = seguridadElectrica.evaluar(datosSeguridad);
-    const verificaciones = leerEquipos(pruebas).filter(item =>
-      !enviarInforme || evaluacion.aplica || item.valores.indicePrueba != null);
+    const verificaciones = leerEquipos(pruebas);
     return {
       informe: {
         ...valoresTecnicos(controles),
+        ...(borrador.pruebas ? { pruebas: borrador.pruebas, verificacionFuncional: borrador.verificacionFuncional } : {}),
+        ...(borrador.mediciones?.length ? { mediciones: borrador.mediciones } : {}),
         detalleCausa: detalleCausa.disabled ? '' : detalleCausa.value.trim(),
         trabajos: trabajos.leer(),
         seguridadElectrica: { ...evaluacion, mediciones: evaluacion.mediciones.map((fila, indice) =>
@@ -460,7 +467,7 @@ function formularioInforme(ot, catalogo, catalogoPruebas, tecnicos, guardar) {
   borradorBoton.addEventListener('click', () => guardar('guardarBorrador', datosInforme()));
   formulario.addEventListener('submit', evento => {
     evento.preventDefault();
-    if (!enviar.disabled) guardar('enviarInforme', datosInforme(true));
+    if (!enviar.disabled) guardar('enviarInforme', datosInforme());
   });
   return formulario;
 }
@@ -494,7 +501,7 @@ async function prepararTecnico() {
     errorAccion.hidden = true;
     const historial = elemento('ol', undefined, 'mb-2');
     for (const paso of ot.historial) {
-      const nota = [paso.motivoEspera, paso.comentario].filter(Boolean).join(' · ');
+      const nota = [paso.motivoDevolucion, paso.motivoEspera, paso.comentario].filter(Boolean).join(' · ');
       historial.append(elemento('li', [fechaHoraVisible(paso.fecha), usuarios.get(paso.usuarioId),
         paso.estadoNuevo, nota].filter(Boolean).join(' · ')));
     }
@@ -530,6 +537,14 @@ async function prepararTecnico() {
       ]));
     detalles.classList.add('contexto-ot');
     contenido.replaceChildren(identificacion, cobertura, detalles, descripcion);
+    const ultimoCambio = ot.historial.findLast(paso => ['devolver', 'enviarInforme'].includes(paso.accion));
+    if (ultimoCambio?.accion === 'devolver') {
+      const aviso = elemento('div', undefined, 'alert alert-warning');
+      aviso.append(elemento('h3', 'Devolución de jefatura', 'h6'));
+      if (ultimoCambio.motivoDevolucion) aviso.append(elemento('p', ultimoCambio.motivoDevolucion, 'mb-1 text-break'));
+      aviso.append(elemento('p', ultimoCambio.comentario, 'mb-0 text-break comentario-ot'));
+      descripcion.before(aviso);
+    }
     if (workflow.estaAtrasada(ot)) contenido.prepend(elemento('p', 'OT atrasada.', 'alert alert-warning'));
 
     async function guardar(accion, datos = {}) {

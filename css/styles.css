@@ -71,6 +71,14 @@ body {
 }
 
 .reporte::backdrop { background: rgb(10 25 46 / 55%); }
+.firma-liberacion {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 36 / 13;
+  touch-action: none;
+  background: white;
+  cursor: crosshair;
+}
 .detalle-ot-tecnico {
   width: min(60rem, calc(100% - 1.5rem));
   padding: clamp(.875rem, 3vw, 2rem);

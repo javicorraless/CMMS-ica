@@ -1,3 +1,12 @@
+function llenarFiltro(formulario, nombre, valores) {
+  const selector = formulario.elements.namedItem(nombre);
+  const actual = selector.value;
+  const opciones = [...new Set(actual ? [...valores, actual] : valores)]
+    .sort((a, b) => a.localeCompare(b, 'es-CL'));
+  selector.replaceChildren(selector.options[0], ...opciones.map(valor => new Option(valor, valor)));
+  selector.value = actual;
+}
+
 function prepararServicio(equipos, actualizar) {
   const reporte = document.querySelector('#reporte');
   const formulario = document.querySelector('#form-reporte');
@@ -94,10 +103,37 @@ function prepararServicio(equipos, actualizar) {
 
   const porId = new Map(equipos.map(equipo => [equipo.idActivo, equipo]));
   const tarjetasSolicitud = new Map();
+  const filtros = document.querySelector('#filtros-solicitudes');
+  const sinSolicitudes = document.querySelector('#sin-solicitudes');
+  const normalizar = texto => texto.normalize('NFD').replace(/\p{M}/gu, '').trim().toLocaleLowerCase('es-CL');
+
+  function aplicarFiltros() {
+    const valores = new FormData(filtros);
+    const texto = normalizar(valores.get('buscar'));
+    let visibles = 0;
+    for (const solicitud of tarjetasSolicitud.values()) {
+      const coincide = solicitud.texto.includes(texto) &&
+        ['estado', 'equipo', 'marca', 'fecha'].every(campo => !valores.get(campo) || valores.get(campo) === solicitud[campo]);
+      solicitud.tarjeta.classList.toggle('d-none', !coincide);
+      if (coincide) visibles++;
+    }
+    sinSolicitudes.hidden = visibles > 0;
+    sinSolicitudes.textContent = tarjetasSolicitud.size
+      ? 'No hay solicitudes que coincidan con los filtros.' : 'No tienes solicitudes registradas.';
+  }
+
+  filtros.addEventListener('input', aplicarFiltros);
+  filtros.addEventListener('change', aplicarFiltros);
+  filtros.addEventListener('submit', evento => evento.preventDefault());
+  filtros.addEventListener('reset', () => queueMicrotask(aplicarFiltros));
+
   function renderizarSolicitudes(ordenes, usuario) {
     const solicitudes = ordenes.filter(ot => ot.solicitanteId === usuario.id && porId.has(ot.idActivo));
     tarjetasSolicitud.clear();
-    document.querySelector('#sin-solicitudes').hidden = solicitudes.length > 0;
+    filtros.hidden = !solicitudes.length;
+    llenarFiltro(filtros, 'estado', solicitudes.map(ot => ot.estado));
+    llenarFiltro(filtros, 'equipo', solicitudes.map(ot => porId.get(ot.idActivo).nombre));
+    llenarFiltro(filtros, 'marca', solicitudes.map(ot => porId.get(ot.idActivo).marca));
     document.querySelector('#solicitudes').replaceChildren(...solicitudes.map(ot => {
       const equipo = porId.get(ot.idActivo);
       const tarjeta = elemento('article', undefined, 'card card-body');
@@ -120,9 +156,16 @@ function prepararServicio(equipos, actualizar) {
       );
       if (ot.comentario) tarjeta.append(elemento('p', ot.comentario, 'text-break mb-1'));
       tarjeta.append(detalle);
-      tarjetasSolicitud.set(ot.id, { titulo, detalle });
+      const apertura = new Date(ot.fechaApertura);
+      const dos = valor => String(valor).padStart(2, '0');
+      tarjetasSolicitud.set(ot.id, {
+        titulo, detalle, tarjeta, estado: ot.estado, equipo: equipo.nombre, marca: equipo.marca,
+        fecha: `${apertura.getFullYear()}-${dos(apertura.getMonth() + 1)}-${dos(apertura.getDate())}`,
+        texto: normalizar([ot.folio, equipo.nombre, equipo.marca, equipo.modelo, equipo.serie, ot.falla].join(' '))
+      });
       return tarjeta;
     }));
+    aplicarFiltros();
   }
 
   function destinoSolicitud(id) {
@@ -131,6 +174,10 @@ function prepararServicio(equipos, actualizar) {
       const solicitud = tarjetasSolicitud.get(id);
       if (!solicitud) return;
       cambiarVista(false);
+      if (solicitud.tarjeta.classList.contains('d-none')) {
+        filtros.reset();
+        aplicarFiltros();
+      }
       solicitud.detalle.open = true;
       solicitud.titulo.focus();
     };

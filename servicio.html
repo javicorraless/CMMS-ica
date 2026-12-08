@@ -11,11 +11,11 @@
   <script defer src="js/seed.js"></script>
   <script defer src="js/seguridad.js"></script>
   <script defer src="js/fallas.js"></script>
-  <script defer src="js/workflow.js?v=4"></script>
-  <script defer src="js/store.js?v=8"></script>
+  <script defer src="js/workflow.js?v=9"></script>
+  <script defer src="js/store.js?v=10"></script>
   <script defer src="js/auth.js"></script>
-  <script defer src="js/servicio.js?v=4"></script>
-  <script defer src="js/ui.js?v=4"></script>
+  <script defer src="js/servicio.js?v=6"></script>
+  <script defer src="js/ui.js?v=31"></script>
 </head>
 <body data-rol="servicio">
   <header class="barra">
@@ -46,14 +46,50 @@
     </div>
     <p id="resultado-reporte" role="status" tabindex="-1"></p>
     <section id="vista-equipos" aria-label="Equipos">
-      <label for="buscar" class="form-label">Buscar equipos</label>
-      <input id="buscar" type="search" class="form-control buscador" disabled>
+      <form id="filtros-equipos" aria-label="Buscar y filtrar equipos">
+        <fieldset disabled>
+          <label for="buscar" class="form-label">Buscar equipos</label>
+          <input id="buscar" name="buscar" type="search" class="form-control buscador mb-3">
+          <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-2">
+            <label class="form-label">Equipo
+              <select name="nombre" class="form-select"><option value="">Todos los equipos</option></select>
+            </label>
+            <label class="form-label">Marca
+              <select name="marca" class="form-select"><option value="">Todas las marcas</option></select>
+            </label>
+            <label class="form-label">Modelo
+              <select name="modelo" class="form-select"><option value="">Todos los modelos</option></select>
+            </label>
+          </div>
+          <button type="reset" class="btn btn-outline-secondary btn-sm mt-2">Limpiar filtros</button>
+        </fieldset>
+      </form>
       <p id="estado-lista" role="status" class="mt-3 text-body-secondary">Cargando inventario…</p>
       <div id="equipos" class="equipos"></div>
     </section>
     <section id="vista-solicitudes" aria-labelledby="titulo-solicitudes" hidden>
       <h2 id="titulo-solicitudes" class="h4">Mis solicitudes</h2>
-      <p id="sin-solicitudes" hidden>No tienes solicitudes registradas.</p>
+      <form id="filtros-solicitudes" class="mb-3" aria-label="Filtrar solicitudes" hidden>
+        <label for="buscar-solicitud" class="form-label">Buscar solicitudes</label>
+        <input id="buscar-solicitud" name="buscar" type="search" class="form-control buscador mb-3"
+          placeholder="Folio, equipo, marca, modelo, serie o falla">
+        <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-2">
+          <label class="form-label">Estado de la OT
+            <select name="estado" class="form-select"><option value="">Todos los estados</option></select>
+          </label>
+          <label class="form-label">Equipo
+            <select name="equipo" class="form-select"><option value="">Todos los equipos</option></select>
+          </label>
+          <label class="form-label">Marca
+            <select name="marca" class="form-select"><option value="">Todas las marcas</option></select>
+          </label>
+          <label class="form-label">Fecha de solicitud
+            <input name="fecha" type="date" class="form-control">
+          </label>
+        </div>
+        <button type="reset" class="btn btn-outline-secondary btn-sm mt-2">Limpiar filtros</button>
+      </form>
+      <p id="sin-solicitudes" role="status">No tienes solicitudes registradas.</p>
       <div id="solicitudes" class="equipos"></div>
     </section>
     <dialog id="reporte" class="reporte rounded-3" aria-labelledby="titulo-reporte">

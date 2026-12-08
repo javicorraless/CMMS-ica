@@ -228,7 +228,7 @@ async function prepararJefatura() {
       }
       if (paso.accion === 'prioridad') titulo = `Prioridad de ${paso.prioridadAnterior} a ${paso.prioridad}`;
       if (paso.accion === 'condicion') titulo = paso.condicionUso;
-      const nota = [paso.motivoEspera, paso.comentario, paso.indicacionesUso].filter(Boolean).join(' · ');
+      const nota = [paso.motivoDevolucion, paso.motivoEspera, paso.comentario, paso.indicacionesUso].filter(Boolean).join(' · ');
       lista.append(elemento('li', `${fechaHoraVisible(paso.fecha)} · ${nombreUsuario(paso.usuarioId)} · ${titulo}${nota ? ` · ${nota}` : ''}`, 'text-break mb-1'));
     }
     const tiempos = workflow.tiemposPorEstado(ot);
@@ -264,9 +264,14 @@ async function prepararJefatura() {
       ['Equipos del mismo nombre en el servicio', datosPanel.equipos.filter(item => item.servicio === equipo.servicio && item.nombre === equipo.nombre).length]
     ]);
     const acciones = elemento('div', undefined, 'd-flex flex-wrap gap-2 my-3');
+    const porAprobar = ot.estado === 'Por aprobar';
+    if (porAprobar) {
+      acciones.append(boton('Devolver al técnico', () => editarOT(ot, 'devolver')),
+        boton('Firmar y liberar', () => firmarLiberacion(ot), 'btn-primary'));
+    }
     if (workflow.estaActiva(ot)) {
       const asignar = boton(ot.responsableId ? 'Reasignar' : 'Asignar',
-        () => editarOT(ot, 'asignar', datos.vigente), 'btn-primary');
+        () => editarOT(ot, 'asignar', datos.vigente), ot.responsableId ? 'btn-outline-primary' : 'btn-primary');
       asignar.disabled = bloqueaAsignacion;
       acciones.append(asignar, boton('Cambiar prioridad', () => editarOT(ot, 'prioridad')));
       if (workflow.enEvaluacion(ot)) acciones.append(
@@ -285,9 +290,28 @@ async function prepararJefatura() {
       contrato, activo
     ] : [activo, contrato];
     const informe = bloque('Informe técnico');
+    informe.open = porAprobar;
     if (ot.informe) informe.append(seccionFallaReportada(ot));
     informe.append(resumenInforme(ot.informe, nombres));
+    if (porAprobar) {
+      const verificaciones = elemento('section', undefined, 'card card-body mt-3');
+      verificaciones.append(elemento('h3', 'Verificaciones del sistema', 'h5'),
+        ficha(informeTecnico.resumenVerificaciones(ot.informe)));
+      informe.append(verificaciones);
+    }
+    const firmas = (ot.liberaciones ?? []).map(liberacion => {
+      const registro = elemento('div', undefined, 'mb-3');
+      const imagen = elemento('img', undefined, 'img-fluid border rounded');
+      imagen.alt = `Firma de ${liberacion.nombre}`;
+      if (/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(liberacion.imagen ?? '')) imagen.src = liberacion.imagen;
+      registro.append(ficha([
+        ['Firmado por', liberacion.nombre], ['Liberación', fechaHoraVisible(liberacion.fecha)],
+        ['Declaración', liberacion.declaracion]
+      ]), imagen);
+      return registro;
+    });
     detalle.replaceChildren(cabecera, fichaOT, acciones, ...fichas, historialOT(ot), informe);
+    if (firmas.length) detalle.append(bloque('Liberaciones firmadas', ...firmas));
   }
 
   function cargaTecnico(tecnico) {
@@ -353,7 +377,73 @@ async function prepararJefatura() {
     campos.replaceChildren();
     errorAccion.hidden = true;
     guardar.disabled = false;
+    guardar.textContent = 'Guardar';
     guardarAccion = accion;
+  }
+
+  function firmarLiberacion(ot) {
+    const etiqueta = elemento('label', undefined, 'd-flex align-items-start gap-2 mb-3');
+    const acepta = elemento('input', undefined, 'form-check-input flex-shrink-0');
+    acepta.type = 'checkbox';
+    acepta.required = true;
+    etiqueta.append(acepta, elemento('span', workflow.declaracionLiberacion));
+    const lienzo = elemento('canvas', undefined, 'firma-liberacion border rounded d-block mb-2');
+    lienzo.width = 720;
+    lienzo.height = 260;
+    lienzo.setAttribute('aria-label', 'Recuadro de firma de jefatura');
+    const contexto = lienzo.getContext('2d');
+    contexto.lineWidth = 3.5;
+    contexto.lineCap = 'round';
+    contexto.strokeStyle = contexto.fillStyle = '#123461';
+    let puntero = null;
+    let hayFirma = false;
+    const borrar = boton('Borrar', () => {
+      contexto.clearRect(0, 0, lienzo.width, lienzo.height);
+      hayFirma = false;
+      actualizarBoton();
+    });
+    prepararAccion(`Firmar y liberar · ${ot.folio}`, () => store.actualizarOT(ot.id, {
+      longitud: ot.historial.length, fecha: ot.historial.at(-1)?.fecha
+    }, 'liberar', { aceptaDeclaracion: acepta.checked, imagen: hayFirma ? lienzo.toDataURL('image/png') : '' }));
+    guardar.textContent = 'Confirmar liberación';
+    campos.append(etiqueta, elemento('p', 'Dibuja tu firma con el mouse o con el dedo.', 'mb-1'), lienzo, borrar);
+    function actualizarBoton() {
+      guardar.disabled = guardando || !acepta.checked || !hayFirma;
+    }
+    function punto(evento) {
+      const rect = lienzo.getBoundingClientRect();
+      return [
+        (evento.clientX - rect.left) * lienzo.width / rect.width,
+        (evento.clientY - rect.top) * lienzo.height / rect.height
+      ];
+    }
+    lienzo.addEventListener('pointerdown', evento => {
+      if (guardando || puntero !== null || evento.button !== 0) return;
+      puntero = evento.pointerId;
+      lienzo.setPointerCapture(puntero);
+      const [x, y] = punto(evento);
+      contexto.beginPath();
+      contexto.arc(x, y, contexto.lineWidth / 2, 0, 2 * Math.PI);
+      contexto.fill();
+      contexto.beginPath();
+      contexto.moveTo(x, y);
+      hayFirma = true;
+      actualizarBoton();
+    });
+    lienzo.addEventListener('pointermove', evento => {
+      if (guardando || puntero !== evento.pointerId) return;
+      const [x, y] = punto(evento);
+      contexto.lineTo(x, y);
+      contexto.stroke();
+      contexto.beginPath();
+      contexto.moveTo(x, y);
+    });
+    for (const tipo of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      lienzo.addEventListener(tipo, evento => { if (puntero === evento.pointerId) puntero = null; });
+    }
+    acepta.addEventListener('change', actualizarBoton);
+    actualizarBoton();
+    dialogo.showModal();
   }
 
   function campoCondicional(control, coincide, subordinado) {
@@ -368,7 +458,8 @@ async function prepararJefatura() {
   function editarOT(ot, accion, aviso) {
     const titulos = {
       asignar: ot.responsableId ? 'Reasignar' : 'Asignar', prioridad: 'Cambiar prioridad',
-      condicion: 'Definir condición de uso', anular: 'Anular OT', esperar: 'Poner en espera', reanudar: 'Reanudar'
+      condicion: 'Definir condición de uso', anular: 'Anular OT', esperar: 'Poner en espera', reanudar: 'Reanudar',
+      devolver: 'Devolver al técnico'
     };
     prepararAccion(`${titulos[accion]} · ${ot.folio}`, valores => store.actualizarOT(ot.id, {
       longitud: ot.historial.length, fecha: ot.historial.at(-1)?.fecha
@@ -396,6 +487,10 @@ async function prepararJefatura() {
       campoCondicional(condicion, 'Operativo con falla', campo('indicacionesUso', 'Indicaciones para el servicio clínico'));
     }
     if (accion === 'anular') campo('comentario', 'Motivo de anulación');
+    if (accion === 'devolver') {
+      campo('motivoDevolucion', 'Motivo de devolución', [['', 'Selecciona un motivo'], ...pares(workflow.motivosDevolucion)]);
+      campo('comentario', 'Comentario de devolución');
+    }
     if (accion === 'esperar') {
       campo('motivoEspera', 'Motivo de espera', [['', 'Selecciona un motivo'], ...pares(workflow.motivosEspera)]);
       campo('comentario', 'Comentario obligatorio');

@@ -226,8 +226,14 @@ const store = (() => {
     const { equipos } = await obtenerInventario();
     const usuario = await obtenerSesion();
     const demo = leerDemo();
-    const ordenes = filtrarInventario(demo, equipos).map(({ borradorInforme, ...ot }) =>
-      usuario?.rol === 'tecnico' && usuario.id === ot.responsableId ? { ...ot, borradorInforme } : ot);
+    const ordenes = filtrarInventario(demo, equipos).map(({ borradorInforme, ...ot }) => {
+      if (usuario?.rol === 'servicio') return {
+        ...ot, informe: ot.informe && { veredicto: ot.informe.veredicto },
+        liberaciones: (ot.liberaciones ?? []).map(item => ({ imagen: Boolean(item.imagen) })),
+        recepciones: (ot.recepciones ?? []).map(item => ({ conforme: item.conforme, imagen: Boolean(item.imagen) }))
+      };
+      return usuario?.rol === 'tecnico' && usuario.id === ot.responsableId ? { ...ot, borradorInforme } : ot;
+    });
     return { ...demo, ordenes };
   }
 
@@ -272,6 +278,45 @@ const store = (() => {
     return { ...inventario, demo, tecnicos: listarTecnicos(demo), usuarios: await listarUsuarios() };
   }
 
+  async function verificarCertificados(ot) {
+    const ids = new Set((ot.informe?.equipoVerificacion ?? []).map(item => item.adjuntoId).filter(Boolean));
+    const verificados = await Promise.all([...ids].map(async id => {
+      const adjunto = await transaccionAdjuntos('readonly', tabla => tabla.get(id)).catch(() => null);
+      return adjunto?.otId === ot.id && adjunto.archivo?.size > 0 ? id : null;
+    }));
+    return new Set(verificados.filter(Boolean));
+  }
+
+  async function verificarFirma(imagen) {
+    if (typeof imagen !== 'string' || imagen.length > 700000 ||
+        !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(imagen)) return false;
+    try {
+      const bytes = Uint8Array.from(atob(imagen.slice(22)), letra => letra.charCodeAt(0));
+      if (![137, 80, 78, 71, 13, 10, 26, 10].every((byte, indice) => bytes[indice] === byte)) return false;
+      const cabecera = new DataView(bytes.buffer);
+      const ancho = cabecera.getUint32(16);
+      const alto = cabecera.getUint32(20);
+      if (!ancho || !alto || ancho > 800 || alto > 400) return false;
+      const firma = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      try {
+        const lienzo = document.createElement('canvas');
+        lienzo.width = ancho;
+        lienzo.height = alto;
+        const contexto = lienzo.getContext('2d');
+        contexto.drawImage(firma, 0, 0);
+        const pixeles = contexto.getImageData(0, 0, ancho, alto).data;
+        for (let indice = 0; indice < pixeles.length; indice += 4) {
+          if (pixeles[indice + 3] > 0 && pixeles[indice] + pixeles[indice + 1] + pixeles[indice + 2] < 675) return true;
+        }
+      } finally {
+        firma.close();
+      }
+    } catch {
+      return false;
+    }
+    return false;
+  }
+
   async function actualizarOT(id, historialVisto, accion, datos) {
     const { equipos, repuestos } = await obtenerInventario();
     return escribirEnSerie(async () => {
@@ -286,7 +331,17 @@ const store = (() => {
         throw new Error('La OT cambió en otra pestaña. Cierra el formulario y revisa el detalle antes de guardar.');
       }
       const guardaInforme = ['guardarBorrador', 'enviarInforme'].includes(accion);
+      const repuestosCompatibles = () =>
+        repuestos.filter(item => item.compatibilidad.split(';').some(modelo => modelo.trim() === equipo.modelo));
       let archivos = [];
+      if (accion === 'liberar' && usuario?.rol === 'jefe' && ot.estado === 'Por aprobar') {
+        datos = {
+          aceptaDeclaracion: datos.aceptaDeclaracion, imagen: datos.imagen,
+          repuestos: repuestosCompatibles(),
+          adjuntosVerificados: await verificarCertificados(ot),
+          firmaValida: await verificarFirma(datos.imagen)
+        };
+      }
       if (guardaInforme) {
         workflow.validarTecnico(ot, usuario);
         if (!['En proceso', 'En espera'].includes(ot.estado)) throw new Error('El informe ya no se puede editar.');
@@ -305,7 +360,7 @@ const store = (() => {
         });
         datos = {
           informe: { ...preparado.informe, pruebasCatalogo },
-          repuestos: repuestos.filter(item => item.compatibilidad.split(';').some(modelo => modelo.trim() === equipo.modelo))
+          repuestos: repuestosCompatibles()
         };
       }
       const actualizada = accion === 'guardarBorrador'

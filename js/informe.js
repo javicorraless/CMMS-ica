@@ -41,11 +41,50 @@ const informeTecnico = (() => {
       calendario(new Date(valor + 'T12:00:00')) === valor;
   }
 
+  function calibracionVigente(equipo, inicio, termino) {
+    const fecha = equipo.fechaCalibracion?.slice(0, 10);
+    const vence = equipo.vencimientoCalibracion?.slice(0, 10);
+    return fechaValida(fecha) && fechaValida(vence) && fecha <= calendario(inicio) && vence >= calendario(termino);
+  }
+
+  function resumenVerificaciones(informe) {
+    if (!informe) return [];
+    const instrumentos = informe.equipoVerificacion ?? [];
+    const inicio = new Date(informe.fechaInicio);
+    const termino = new Date(informe.fechaTermino);
+    const verificaciones = [];
+    if (!instrumentos.length && informe.seguridadElectrica?.aplica === false &&
+        !(informe.pruebasCatalogo ?? []).some(prueba => nombresInstrumentos(prueba.material).length)) {
+      verificaciones.push(['Calibración durante la intervención', 'No aplica']);
+    } else if (instrumentos.length && instrumentos.every(equipo => calibracionVigente(equipo, inicio, termino))) {
+      verificaciones.push(['Calibración durante la intervención', 'Vigente']);
+    }
+    try {
+      const seguridad = seguridadElectrica.validar(informe.seguridadElectrica, instrumentos, informe.veredicto);
+      verificaciones.push(['Seguridad eléctrica', seguridad.resultado]);
+      validarObservaciones(informe);
+      if (campos.find(([campo]) => campo === 'veredicto')[2].includes(informe.veredicto)) {
+        verificaciones.push(['Coherencia del veredicto', 'Validada']);
+      }
+    } catch {
+      // Los informes anteriores pueden no tener una verificación de seguridad registrada.
+    }
+    return verificaciones;
+  }
+
+  function validarObservaciones(informe) {
+    if (['Operativo', 'Operativo con observaciones'].includes(informe.veredicto) &&
+        informe.pruebasCatalogo?.some(prueba => prueba.cumplimiento === 'Equipo No Cumple') &&
+        !informe.observaciones?.trim()) {
+      throw new Error('Registra una observación por las pruebas que no cumplen.');
+    }
+  }
+
   function validar(datos, ot, catalogo, fechaEnvio, tecnicos) {
     const informe = { ...datos };
     for (const [nombre, etiqueta, tipo] of campos) {
       const valor = datos[nombre];
-      if (nombre !== 'observaciones' && (typeof valor !== 'string' || !valor.trim() ||
+      if (!['observaciones', 'horasHombre'].includes(nombre) && (typeof valor !== 'string' || !valor.trim() ||
           (Array.isArray(tipo) && !tipo.includes(valor)))) {
         throw new Error(`Completa el campo «${etiqueta}».`);
       }
@@ -83,20 +122,13 @@ const informeTecnico = (() => {
     informe.horasHombre = Number(datos.horasHombre);
 
     informe.seguridadElectrica = seguridadElectrica.validar(datos.seguridadElectrica, datos.equipoVerificacion, datos.veredicto);
-    if (['Operativo', 'Operativo con observaciones'].includes(datos.veredicto)) {
-      if (datos.pruebasCatalogo?.some(prueba => prueba.cumplimiento === 'Equipo No Cumple') &&
-          !datos.observaciones?.trim()) {
-        throw new Error('Registra una observación por las pruebas que no cumplen.');
-      }
-    }
+    validarObservaciones(datos);
 
     for (const [indice, equipo] of datos.equipoVerificacion.entries()) {
-      const { fechaCalibracion, vencimientoCalibracion } = equipo;
       if (camposEquipo.some(([campo]) => !equipo[campo]) || !equipo.adjuntoId) {
         throw new Error(`Completa el equipo de verificación ${indice + 1} y adjunta su certificado de calibración.`);
       }
-      if (!fechaValida(fechaCalibracion) || !fechaValida(vencimientoCalibracion) ||
-          fechaCalibracion > calendario(inicio) || vencimientoCalibracion < calendario(termino)) {
+      if (!calibracionVigente(equipo, inicio, termino)) {
         throw new Error(`La calibración del equipo de verificación ${indice + 1} debe estar vigente durante la intervención.`);
       }
     }
@@ -123,5 +155,5 @@ const informeTecnico = (() => {
     });
   }
 
-  return { campos, camposEquipo, opcionesCumplimiento, textoVeredicto, nombresInstrumentos, calendario, validar };
+  return { campos, camposEquipo, opcionesCumplimiento, textoVeredicto, nombresInstrumentos, calendario, resumenVerificaciones, validar };
 })();

@@ -3,6 +3,8 @@ const workflow = (() => {
   const etapasCarga = ['Asignada', 'En proceso', 'En espera'];
   const motivosAusencia = ['Turno libre', 'Licencia', 'Vacaciones', 'Capacitación', 'Otro'];
   const motivosEspera = ['Repuesto', 'Escalado a proveedor o servicio externo', 'Equipo no entregado por el servicio', 'Otro'];
+  const motivosDevolucion = ['Ampliar o repetir pruebas', 'Revisar el veredicto', 'Corregir datos del informe', 'Otro'];
+  const declaracionLiberacion = 'Revisé el informe y su documentación, y valido el veredicto sobre el uso clínico del equipo';
 
   function listarPlazos() {
     return Object.entries(plazos).map(([prioridad, [horasInicio, horasCierre]]) => ({
@@ -111,6 +113,37 @@ const workflow = (() => {
           borradorInforme: null, revisionInforme: null
         };
         break;
+      case 'devolver':
+        if (ot.estado !== 'Por aprobar') throw new Error('Solo se puede devolver una OT por aprobar.');
+        if (!motivosDevolucion.includes(datos.motivoDevolucion)) throw new Error('Selecciona el motivo de devolución.');
+        if (!comentario) throw new Error('Ingresa el comentario de devolución.');
+        paso.estadoNuevo = 'En proceso';
+        paso.responsableId = ot.responsableId;
+        paso.motivoDevolucion = datos.motivoDevolucion;
+        cambios = { borradorInforme: ot.informe, revisionInforme: null };
+        break;
+      case 'liberar': {
+        if (ot.estado !== 'Por aprobar') throw new Error('Solo se puede liberar una OT por aprobar.');
+        if (datos.aceptaDeclaracion !== true) throw new Error('Confirma la declaración de liberación.');
+        if (datos.firmaValida !== true || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(datos.imagen ?? '')) {
+          throw new Error('Dibuja la firma de jefatura antes de liberar.');
+        }
+        try {
+          if (!ot.informe) throw new Error('La OT no tiene un informe enviado.');
+          const revisado = informeTecnico.validar(ot.informe, ot, datos.repuestos, paso.fecha, tecnicos);
+          if (revisado.equipoVerificacion.some(equipo => !datos.adjuntosVerificados?.has(equipo.adjuntoId))) {
+            throw new Error('Falta un certificado de calibración adjunto.');
+          }
+        } catch (error) {
+          throw new Error(`No se pudo liberar la OT. ${error.message}`);
+        }
+        paso.estadoNuevo = 'Por recepcionar';
+        cambios = { liberaciones: [...(ot.liberaciones ?? []), {
+          usuarioId: usuario.id, nombre: usuario.nombre, fecha: paso.fecha,
+          imagen: datos.imagen, declaracion: declaracionLiberacion
+        }] };
+        break;
+      }
       case 'asignar': {
         if (garantiaVigente(equipo)) throw new Error('Este equipo está en garantía. Evaluar con proveedor');
         const tecnico = tecnicos.find(item => item.id === datos.responsableId);
@@ -190,13 +223,19 @@ const workflow = (() => {
       const esSolicitante = usuario.id === ot.solicitanteId;
       const avisaJefatura = usuario.rol === 'jefe' &&
         cambioEstado && (apertura || paso.estadoNuevo === 'Por aprobar' || paso.estadoAnterior === 'Por recepcionar');
-      const avisaTecnico = usuario.rol === 'tecnico' && paso.accion === 'asignar' && paso.responsableId === usuario.id;
+      const avisaTecnico = usuario.rol === 'tecnico' && ['asignar', 'devolver'].includes(paso.accion) &&
+        paso.responsableId === usuario.id;
       const avisaServicio = esSolicitante && (cambioEstado || paso.accion === 'condicion');
       if (!avisaServicio && !avisaJefatura && !avisaTecnico) return [];
       let mensaje = apertura
         ? (esSolicitante ? 'Solicitud registrada' : 'Nueva solicitud de mantenimiento')
         : paso.estadoNuevo;
       if (avisaTecnico) mensaje = paso.responsableAnteriorId ? 'OT reasignada a ti' : 'OT asignada a ti';
+      if (paso.accion === 'devolver') {
+        const aviso = avisaTecnico ? 'OT devuelta para corrección' : 'OT devuelta al técnico';
+        mensaje = [aviso, paso.motivoDevolucion, avisaTecnico ? paso.comentario : ''].filter(Boolean).join(' · ');
+      }
+      if (paso.accion === 'liberar') mensaje = 'Equipo liberado para entrega · pendiente de recepción';
       if (paso.accion === 'condicion') {
         mensaje = paso.condicionUso === 'Operativo con falla'
           ? `Usar con precaución: ${paso.indicacionesUso}` : 'No usar: equipo fuera de servicio';
@@ -210,6 +249,6 @@ const workflow = (() => {
 
   return {
     abrir, garantiaVigente, estaActiva, estaAtrasada, enEvaluacion, actualizarOT, validarDisponibilidad, listarPlazos,
-    etapasCarga, motivosAusencia, motivosEspera, validarTecnico, inicioEtapa, tiemposPorEstado, notificaciones
+    etapasCarga, motivosAusencia, motivosEspera, motivosDevolucion, declaracionLiberacion, validarTecnico, inicioEtapa, tiemposPorEstado, notificaciones
   };
 })();
