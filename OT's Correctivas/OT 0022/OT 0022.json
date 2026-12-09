@@ -8,11 +8,11 @@
   "comentario": "",
   "condicionUso": "Pendiente de evaluación",
   "prioridad": "Alta",
-  "estado": "Abierta",
+  "estado": "Asignada",
   "limiteInicio": "2026-12-09T22:55:43.622Z",
   "limiteCierre": "2026-12-10T20:55:43.622Z",
   "enGarantia": true,
-  "responsableId": null,
+  "responsableId": "tecnico1",
   "coberturaProveedor": {
     "garantia": true,
     "contrato": true
@@ -46,6 +46,17 @@
       "comentario": "el provedor dice que la falla es por desgaste y que eso no lo cubre , por tanto se ve el equipo de forma interna",
       "accion": "proveedorNoCubre",
       "motivoProveedor": "Falla fuera de la cobertura"
+    },
+    {
+      "fecha": "2026-12-09T21:07:11.067Z",
+      "usuarioId": "jefe",
+      "estadoAnterior": "Abierta",
+      "estadoNuevo": "Asignada",
+      "motivoEspera": null,
+      "comentario": "",
+      "accion": "asignar",
+      "responsableAnteriorId": null,
+      "responsableId": "tecnico1"
     }
   ],
   "informe": null,
