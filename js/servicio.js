@@ -145,7 +145,7 @@ function prepararServicio(equipos, actualizar) {
     document.querySelector('#solicitudes').replaceChildren(...solicitudes.map(ot => {
       const equipo = porId.get(ot.idActivo);
       const tarjeta = elemento('article', undefined, 'card card-body');
-      const estado = ot.estado === 'Abierta' ? 'Abierta (solicitud registrada)' : ot.estado;
+      const estado = ot.estado === 'Abierta' ? 'Abierta (solicitud registrada)' : estadoVisibleServicio(ot.estado);
       const titulo = elemento('h3', `${ot.folio} · ${estado}`, 'h5');
       titulo.tabIndex = -1;
       const detalle = elemento('details', undefined, 'mt-2');
@@ -190,12 +190,13 @@ function prepararServicio(equipos, actualizar) {
       titulo.tabIndex = -1;
       tarjetasRecepcion.set(ot.id, titulo);
       const firma = workflow.liberacionVigente(ot);
+      const informe = workflow.informeVigente(ot);
       tarjeta.append(titulo, elemento('p', `${equipo.marca} · ${equipo.modelo} · Serie ${equipo.serie}`, 'mb-2'),
         elemento('p', disponibilidad(equipo, ot), 'uso restringido text-break'),
         fichaDatos([
-          ['Falla reportada', ot.falla], ['Veredicto', ot.informe?.veredicto ? `Equipo ${ot.informe.veredicto.toLocaleLowerCase('es-CL')}` : null],
-          ...(ot.informe?.resultado ? [['Resultado', ot.informe.resultado]] : []),
-          ['Observaciones', ot.informe?.observaciones],
+          ['Falla reportada', ot.falla], ['Veredicto', informe?.veredicto ? `Equipo ${informe.veredicto.toLocaleLowerCase('es-CL')}` : null],
+          ...(informe?.resultado ? [['Resultado', informe.resultado]] : []),
+          ['Observaciones', informe?.observaciones],
           ['Liberado por', firma?.nombre], ['Fecha de liberación', firma ? fechaHoraVisible(firma.fecha) : null]
         ]));
       if (firma) {

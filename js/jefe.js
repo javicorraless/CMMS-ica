@@ -16,10 +16,10 @@ async function prepararJefatura() {
   const notificaciones = prepararNotificaciones(actualizar, ot => () => abrirDetalle(ot));
   const plazosPrioridad = workflow.listarPlazos();
   const prioridades = plazosPrioridad.map(({ prioridad }) => prioridad);
-  const etapas = [
-    ['Abierta', 'Asignación'], ['Asignada', 'Inicio'], ['En proceso', 'Trabajo'],
-    ['En espera', 'Espera'], ['Por aprobar', 'Aprobación'], ['Por recepcionar', 'Recepción']
-  ];
+  const accionesProveedor = {
+    proveedorACargo: 'El proveedor se hace cargo', proveedorNoCubre: 'El proveedor no cubre',
+    informeProveedor: 'Registrar informe del proveedor', proveedorNoInterviene: 'El proveedor no interviene'
+  };
   const orden = new Intl.Collator('es-CL');
   let datosPanel, equipos, ordenes, tecnicos, nombres, guardarAccion;
   let vista = 'activas';
@@ -106,7 +106,7 @@ async function prepararJefatura() {
   function renderizarTabla() {
     const base = ordenes.filter(pertenece);
     const definiciones = {
-      estado: pares(vista === 'activas' ? etapas.map(([estado]) => estado) : ['Cerrada', 'Anulada']),
+      estado: pares(vista === 'activas' ? workflow.estadosActivos() : ['Cerrada', 'Anulada']),
       prioridad: pares(prioridades),
       familia: pares([...new Set(base.map(ot => equipos.get(ot.idActivo).familia))].sort(orden.compare)),
       plazo: pares(['En plazo', 'Atrasada']),
@@ -143,11 +143,9 @@ async function prepararJefatura() {
 
   function datosContrato(equipo, ot) {
     const contrato = datosPanel.contratos.find(item => item.idContrato === equipo.idContrato);
-    if (!contrato) return { contenido: elemento('p', 'Sin contrato asociado.', 'mb-0'), vigente: false };
+    if (!contrato) return { contenido: elemento('p', 'Sin contrato asociado.', 'mb-0') };
     const hoy = fechaCalendario();
-    const dias = diasEntre(hoy, contrato.fechaVencimiento);
-    const vigente = hoy >= contrato.fechaInicio && dias >= 0;
-    const situacion = hoy < contrato.fechaInicio ? 'No iniciado' : dias < 0 ? 'Vencido' : dias <= 90 ? 'Por vencer' : 'Vigente';
+    const situacion = workflow.situacionContrato(contrato, hoy);
     const venceSla = horas => fechaHoraVisible(new Date(Date.parse(ot.fechaApertura) + horas * 3600000));
     const campos = [
       ['Contrato', contrato.idContrato], ['Proveedor', contrato.proveedor], ['Contacto', contrato.contacto],
@@ -159,7 +157,7 @@ async function prepararJefatura() {
       ['SLA de respuesta', `${contrato.slaRespuestaH} h · ${venceSla(contrato.slaRespuestaH)}`],
       ['SLA de solución', `${contrato.slaSolucionH} h · ${venceSla(contrato.slaSolucionH)}`]
     );
-    return { vigente, contacto: contrato.contacto, contenido: ficha(campos) };
+    return { contacto: contrato.contacto, contenido: ficha(campos) };
   }
 
   function fechaCalendario() {
@@ -233,14 +231,14 @@ async function prepararJefatura() {
       if (paso.accion === 'prioridad') titulo = `Prioridad de ${paso.prioridadAnterior} a ${paso.prioridad}`;
       if (paso.accion === 'condicion') titulo = paso.condicionUso;
       if (paso.accion === 'recordarRecepcion') titulo = 'Recordatorio de recepción';
-      if (paso.accion === 'recepcionar') titulo = paso.conforme ? 'Recepción conforme · Cerrada' : 'Recepción no conforme · En proceso';
-      const nota = [paso.motivoDevolucion, paso.motivoEspera, paso.comentario, paso.indicacionesUso].filter(Boolean).join(' · ');
+      if (paso.accion === 'recepcionar') titulo = paso.conforme ? 'Recepción conforme · Cerrada' : `Recepción no conforme · ${paso.estadoNuevo}`;
+      if (Object.hasOwn(accionesProveedor, paso.accion)) titulo = `${accionesProveedor[paso.accion]} · ${paso.estadoNuevo}`;
+      const nota = [paso.motivoDevolucion, paso.motivoEspera, paso.motivoProveedor, paso.comentario, paso.indicacionesUso].filter(Boolean).join(' · ');
       lista.append(elemento('li', `${fechaHoraVisible(paso.fecha)} · ${nombreUsuario(paso.usuarioId)} · ${titulo}${nota ? ` · ${nota}` : ''}`, 'text-break mb-1'));
     }
-    const tiempos = workflow.tiemposPorEstado(ot);
-    const total = etapas.reduce((suma, [estado]) => suma + (tiempos[estado] ?? 0), 0);
-    const tiemposVisibles = etapas.map(([estado, etapa]) => [etapa, duracion(tiempos[estado] ?? 0)]);
-    tiemposVisibles.push([ot.estado === 'Cerrada' ? 'Tiempo total' : 'Tiempo transcurrido', duracion(total)]);
+    const tiempos = workflow.resumenTiempos(ot);
+    const tiemposVisibles = tiempos.filas.map(([etapa, minutos]) => [etapa, duracion(minutos * 60000)]);
+    tiemposVisibles.push([ot.estado === 'Cerrada' ? 'Tiempo total' : 'Tiempo transcurrido', duracion(tiempos.total * 60000)]);
     const noConformes = (ot.recepciones ?? []).filter(recepcion => recepcion.conforme === false).length;
     tiemposVisibles.push(['Recepciones no conformes', noConformes]);
     return bloque('Historial y tiempos', lista, ficha(tiemposVisibles));
@@ -275,14 +273,18 @@ async function prepararJefatura() {
     }, 'btn-outline-secondary'));
     const datos = datosContrato(equipo, ot);
     const contrato = bloque('Contrato y SLA', datos.contenido);
-    const bloqueaAsignacion = workflow.estaActiva(ot) && workflow.garantiaVigente(equipo);
-    contrato.open = bloqueaAsignacion;
+    const proveedor = workflow.rutaProveedor(ot);
+    const pendienteProveedor = ot.estado === 'Abierta' && workflow.tieneCobertura(ot) && !workflow.ultimaExcepcionProveedor(ot);
+    const bloqueaAsignacion = proveedor || (workflow.tieneCobertura(ot) && !workflow.ultimaExcepcionProveedor(ot));
+    contrato.open = pendienteProveedor;
+    const inicioAtencion = workflow.inicioAtencion(ot);
     const fichaOT = ficha([
       ['Estado', ot.estado], ['Prioridad', ot.prioridad], ['Falla', ot.falla],
       ['Comentario', ot.comentario], ['Solicitante', nombreUsuario(ot.solicitanteId)],
       ['Responsable', nombreUsuario(ot.responsableId)], ['Apertura', fechaHoraVisible(ot.fechaApertura)],
       ...(ot.fechaCierre ? [['Cierre', fechaHoraVisible(ot.fechaCierre)]] : []),
       ['Plazo de inicio', fechaHoraVisible(ot.limiteInicio)], ['Plazo de cierre', fechaHoraVisible(ot.limiteCierre)],
+      ...(inicioAtencion ? [['Inicio de atención', `${fechaHoraVisible(inicioAtencion)} · ${Date.parse(inicioAtencion) <= Date.parse(ot.limiteInicio) ? 'En plazo' : 'Fuera de plazo'}`]] : []),
       ['Disponibilidad clínica', disponibilidad(equipo, ot)],
       ['Equipos del mismo nombre en el servicio', datosPanel.equipos.filter(item => item.servicio === equipo.servicio && item.nombre === equipo.nombre).length]
     ]);
@@ -297,12 +299,17 @@ async function prepararJefatura() {
     }
     const porAprobar = ot.estado === 'Por aprobar';
     if (porAprobar) {
-      acciones.append(boton('Devolver al técnico', () => editarOT(ot, 'devolver')),
+      acciones.append(boton(proveedor ? 'Devolver al proveedor' : 'Devolver al técnico', () => editarOT(ot, 'devolver')),
         boton('Firmar y liberar', () => firmarLiberacion(ot), 'btn-primary'));
     }
-    if (workflow.estaActiva(ot)) {
+    if (ot.estado === 'Con proveedor') {
+      for (const accion of ['informeProveedor', 'proveedorNoInterviene']) {
+        acciones.append(boton(accionesProveedor[accion], () => editarOT(ot, accion)));
+      }
+      acciones.append(boton('Cambiar prioridad', () => editarOT(ot, 'prioridad')));
+    } else if (workflow.estaActiva(ot) && (!proveedor || pendienteProveedor)) {
       const asignar = boton(ot.responsableId ? 'Reasignar' : 'Asignar',
-        () => editarOT(ot, 'asignar', datos.vigente), ot.responsableId ? 'btn-outline-primary' : 'btn-primary');
+        () => editarOT(ot, 'asignar'), ot.responsableId ? 'btn-outline-primary' : 'btn-primary');
       asignar.disabled = bloqueaAsignacion;
       acciones.append(asignar, boton('Cambiar prioridad', () => editarOT(ot, 'prioridad')));
       if (workflow.enEvaluacion(ot)) acciones.append(
@@ -312,22 +319,43 @@ async function prepararJefatura() {
       if (ot.estado === 'En proceso') acciones.append(boton('Poner en espera', () => editarOT(ot, 'esperar')));
       if (ot.estado === 'En espera') acciones.append(boton('Reanudar', () => editarOT(ot, 'reanudar')));
     }
+    if (pendienteProveedor) {
+      for (const control of acciones.children) control.disabled = true;
+      const decisiones = elemento('div', undefined, 'd-flex flex-wrap gap-2 w-100');
+      for (const accion of ['proveedorACargo', 'proveedorNoCubre']) {
+        decisiones.append(boton(accionesProveedor[accion], () => editarOT(ot, accion)));
+      }
+      acciones.prepend(decisiones);
+    }
     const activo = fichaActivo(equipo, ot, contrato);
-    const garantiaAntesDeAsignar = bloqueaAsignacion && ot.estado === 'Abierta' && !ot.responsableId;
-    if (bloqueaAsignacion && !datos.contacto) {
+    if (workflow.tieneCobertura(ot) && !datos.contacto) {
       contrato.append(ficha([
         ['Proveedor de compra', equipo.proveedor], ['Contacto del proveedor', 'Sin contacto registrado']
       ]));
     }
-    const fichas = bloqueaAsignacion ? [contrato, activo] : [activo, contrato];
-    const informe = bloque('Informe técnico');
+    const fichas = pendienteProveedor ? [contrato, activo] : [activo, contrato];
+    const informe = bloque(proveedor ? 'Informe del proveedor' : 'Informe técnico');
     informe.open = porAprobar;
-    if (ot.informe) informe.append(seccionFallaReportada(ot));
-    informe.append(resumenInforme(ot.informe, nombres));
+    const externo = ot.informeProveedor;
+    if (proveedor) {
+      if (externo) {
+        informe.append(ficha([
+          ['Fecha y hora de entrega', fechaHoraVisible(externo.fechaEntrega)], ['N° de informe u orden de servicio', externo.numero],
+          ['Trabajo realizado', externo.trabajo], ['Veredicto', externo.veredicto], ['Observaciones', externo.observaciones]
+        ].filter(([, valor]) => valor)));
+        if (externo.adjuntoId) informe.append(descargarCertificado(externo.adjuntoId, externo.nombreArchivo, 'documento del proveedor'));
+      } else informe.append(elemento('p', 'Sin informe del proveedor.', 'mb-0'));
+    } else {
+      if (ot.informe) informe.append(seccionFallaReportada(ot));
+      informe.append(resumenInforme(ot.informe, nombres));
+    }
     if (porAprobar) {
       const verificaciones = elemento('section', undefined, 'card card-body mt-3');
       verificaciones.append(elemento('h3', 'Verificaciones del sistema', 'h5'),
-        ficha(informeTecnico.resumenVerificaciones(ot.informe)));
+        ficha(proveedor ? [
+          ['Fecha y hora de entrega', externo?.fechaEntrega ? fechaHoraVisible(externo.fechaEntrega) : 'Sin registro'],
+          ['Documento adjunto', externo?.adjuntoId ? 'Sí' : 'Sin registro']
+        ] : informeTecnico.resumenVerificaciones(ot.informe)));
       informe.append(verificaciones);
     }
     const firmas = (ot.liberaciones ?? []).map(liberacion => {
@@ -337,14 +365,29 @@ async function prepararJefatura() {
       if (/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(liberacion.imagen ?? '')) imagen.src = liberacion.imagen;
       registro.append(ficha([
         ['Firmado por', liberacion.nombre], ['Liberación', fechaHoraVisible(liberacion.fecha)],
+        ...(liberacion.veredicto ? [['Veredicto', liberacion.veredicto]] : []),
         ['Declaración', liberacion.declaracion]
       ]), imagen);
       return registro;
     });
+    const gestiones = ot.gestionesProveedor.map(gestion => {
+      const registro = elemento('div', undefined, 'mb-3');
+      registro.append(ficha([
+        ['Decisión', gestion.tipo], ['Fecha y hora', fechaHoraVisible(gestion.fecha)], ['Jefatura', nombreUsuario(gestion.usuarioId)],
+        ...[['Proveedor contactado', gestion.proveedor], [gestion.proveedor ? 'Contacto del proveedor' : 'Persona contactada', gestion.contacto],
+          ['N° de caso', gestion.numeroCaso], ['Motivo', gestion.motivo],
+          ['Comentario', gestion.comentario]].filter(([, valor]) => valor)
+      ]));
+      if (gestion.adjuntoId) registro.append(descargarCertificado(gestion.adjuntoId, gestion.nombreArchivo, 'documento del proveedor'));
+      return registro;
+    });
+    if (gestiones.length) fichas.push(bloque('Gestiones con el proveedor', ...gestiones));
     detalle.replaceChildren(cabecera, fichaOT, ...fichas, historialOT(ot), informe);
-    if (garantiaAntesDeAsignar) {
+    if (pendienteProveedor) {
       const aviso = elemento('div', undefined, 'alert alert-warning');
-      aviso.append(elemento('p', 'Este equipo está en garantía. Evaluar con proveedor.', 'mb-1'),
+      const mensaje = ot.coberturaProveedor.garantia ? 'Este equipo está en garantía. Evaluar con proveedor.'
+        : 'Este equipo tiene un contrato vigente. Evaluar con proveedor.';
+      aviso.append(elemento('p', mensaje, 'mb-1'),
         boton('Ver proveedor y contacto en Contrato y SLA', () => {
           contrato.open = true;
           contrato.querySelector('summary').focus({ preventScroll: true });
@@ -363,7 +406,7 @@ async function prepararJefatura() {
       );
       if (workflow.enCorreccionPorRecepcion(ot)) {
         const reasignar = boton(ot.responsableId ? 'Reasignar' : 'Asignar',
-          () => editarOT(ot, 'asignar', datos.vigente), 'btn-outline-primary mt-2');
+          () => editarOT(ot, 'asignar'), 'btn-outline-primary mt-2');
         reasignar.disabled = bloqueaAsignacion;
         aviso.append(reasignar);
       }
@@ -464,6 +507,17 @@ async function prepararJefatura() {
     return control;
   }
 
+  function entradaProveedor(nombre, texto, tipo, obligatoria = true) {
+    const etiqueta = elemento('label', texto, 'd-block mb-3');
+    const control = elemento('input', undefined, 'form-control mt-1');
+    control.name = nombre;
+    control.type = tipo;
+    control.required = obligatoria;
+    etiqueta.append(control);
+    campos.append(etiqueta);
+    return control;
+  }
+
   function prepararAccion(titulo, accion) {
     document.querySelector('#titulo-accion').textContent = titulo;
     campos.replaceChildren();
@@ -474,6 +528,7 @@ async function prepararJefatura() {
   }
 
   function firmarLiberacion(ot) {
+    let veredicto;
     const etiqueta = elemento('label', undefined, 'd-flex align-items-start gap-2 mb-3');
     const acepta = elemento('input', undefined, 'form-check-input flex-shrink-0');
     acepta.type = 'checkbox';
@@ -482,11 +537,16 @@ async function prepararJefatura() {
     const firma = recuadroFirma('Recuadro de firma de jefatura', actualizarBoton, () => guardando);
     prepararAccion(`Firmar y liberar · ${ot.folio}`, () => store.actualizarOT(ot.id, {
       longitud: ot.historial.length, fecha: ot.historial.at(-1)?.fecha
-    }, 'liberar', { aceptaDeclaracion: acepta.checked, imagen: firma.imagen() }));
+    }, 'liberar', { aceptaDeclaracion: acepta.checked, imagen: firma.imagen(), veredicto: veredicto?.value }));
     guardar.textContent = 'Confirmar liberación';
+    if (workflow.rutaProveedor(ot)) {
+      veredicto = campo('veredicto', 'Veredicto', [['', 'Selecciona un veredicto'], ...pares(workflow.veredictosProveedor)],
+        ot.informeProveedor?.veredicto);
+      veredicto.addEventListener('change', actualizarBoton);
+    }
     campos.append(etiqueta, firma.bloque);
     function actualizarBoton() {
-      guardar.disabled = guardando || !acepta.checked || !firma.tieneFirma();
+      guardar.disabled = guardando || !acepta.checked || !firma.tieneFirma() || Boolean(veredicto && !veredicto.value);
     }
     acepta.addEventListener('change', actualizarBoton);
     actualizarBoton();
@@ -502,17 +562,17 @@ async function prepararJefatura() {
     actualizar();
   }
 
-  function editarOT(ot, accion, aviso) {
+  function editarOT(ot, accion) {
     const titulos = {
       asignar: ot.responsableId ? 'Reasignar' : 'Asignar', prioridad: 'Cambiar prioridad',
       condicion: 'Definir condición de uso', anular: 'Anular OT', esperar: 'Poner en espera', reanudar: 'Reanudar',
-      devolver: 'Devolver al técnico', recordarRecepcion: 'Recordar recepción'
+      devolver: workflow.rutaProveedor(ot) ? 'Devolver al proveedor' : 'Devolver al técnico',
+      recordarRecepcion: 'Recordar recepción', ...accionesProveedor
     };
     prepararAccion(`${titulos[accion]} · ${ot.folio}`, valores => store.actualizarOT(ot.id, {
       longitud: ot.historial.length, fecha: ot.historial.at(-1)?.fecha
     }, accion, valores));
     if (accion === 'asignar') {
-      if (aviso) campos.append(elemento('p', 'Evaluar gestión con el proveedor', 'alert alert-warning'));
       const correccion = workflow.enCorreccionPorRecepcion(ot);
       const candidatos = porCarga().filter(tecnico => correccion || tecnico.id !== ot.responsableId);
       const etiqueta = correccion ? 'Responsable luego de la recepción no conforme' : 'Técnico responsable';
@@ -548,6 +608,26 @@ async function prepararJefatura() {
       campo('motivoEspera', 'Motivo de espera', [['', 'Selecciona un motivo'], ...pares(workflow.motivosEspera)]);
       campo('comentario', 'Comentario obligatorio');
     }
+    if (accion === 'proveedorNoCubre') {
+      campo('motivo', 'Motivo', [['', 'Selecciona un motivo'], ...pares(workflow.motivosSinCobertura)]);
+    }
+    if (['proveedorACargo', 'proveedorNoCubre'].includes(accion)) {
+      const equipo = equipos.get(ot.idActivo);
+      const contrato = datosPanel.contratos.find(item => item.idContrato === equipo.idContrato);
+      const datos = workflow.datosProveedor(equipo, contrato);
+      const seHaceCargo = accion === 'proveedorACargo';
+      campos.append(ficha([
+        ['Proveedor contactado', datos.proveedor || 'Sin proveedor registrado'],
+        ...(seHaceCargo ? [['Contacto del proveedor', datos.contacto || 'Sin contacto registrado']] : [])
+      ]));
+      campo('comentario', seHaceCargo ? 'Comentario (opcional)' : 'Comentario').required = !seHaceCargo;
+    }
+    if (accion === 'proveedorNoInterviene') campo('motivo', 'Motivo');
+    if (['informeProveedor', 'proveedorNoInterviene'].includes(accion)) {
+      entradaProveedor('archivo', 'Documento del proveedor (JPG, PNG o PDF, hasta 2 MB)', 'file')
+        .accept = 'image/jpeg,image/png,application/pdf';
+    }
+    if (accion === 'informeProveedor') entradaProveedor('fechaEntrega', 'Fecha y hora de entrega', 'datetime-local').step = '1';
     dialogo.showModal();
   }
 

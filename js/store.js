@@ -303,9 +303,18 @@ const store = (() => {
     publicada.adjuntosRepositorio = adjuntos;
     const json = `${carpeta}/${ot.folio}.json`;
     const pdf = `${carpeta}/${ot.folio}.pdf`;
+    let vistaProveedor;
+    if (ot.estado === 'Cerrada' && workflow.rutaProveedor(ot)) {
+      const adjunto = referenciaAdjunto(original, ot.informeProveedor?.adjuntoId, estado);
+      if (adjunto && ['image/jpeg', 'image/png', 'application/pdf'].includes(adjunto.tipo)) {
+        // El documento original sigue enlazado si falla la descarga para la vista previa.
+        const bytes = await github.bytes(adjunto.sha, sessionStorage.getItem(claveConexion)).catch(() => null);
+        if (bytes) vistaProveedor = { bytes, tipo: adjunto.tipo };
+      }
+    }
     cambios.set(json, { ruta: json, datosArchivo: JSON.stringify(publicada, null, 2) + '\n' });
-    cambios.set(pdf, { ruta: pdf, datosArchivo: generarFichaPDF(publicada, inventario, ordenesRepositorio(estado),
-      await listarUsuarios(), adjunto => github.enlace(`${carpeta}/${adjunto.ruta}`)) });
+    cambios.set(pdf, { ruta: pdf, datosArchivo: await generarFichaPDF(publicada, inventario, ordenesRepositorio(estado),
+      await listarUsuarios(), adjunto => github.enlace(`${carpeta}/${adjunto.ruta}`), vistaProveedor) });
     const paso = ot.historial.at(-1);
     const mensaje = paso.estadoAnterior !== paso.estadoNuevo ? paso.estadoNuevo : paso.accion;
     return { cambios: [...cambios.values()], mensaje: `${ot.folio}: ${mensaje}`, valor: ot };
@@ -340,24 +349,34 @@ const store = (() => {
   }
 
   async function obtenerDemo() {
-    const { equipos } = await obtenerInventario();
+    const { equipos, contratos } = await obtenerInventario();
     await consultarRepositorio();
     const usuario = await obtenerSesion();
     const demo = leerDemo();
     const remotas = ordenesRepositorio().map(ot => borradorVigente(ot, demo));
-    const ordenes = filtrarInventario({ ordenes: [...remotas, ...demo.ordenes] }, equipos).map(({ borradorInforme, ...ot }) => {
-      if (usuario?.rol === 'servicio') return {
-        ...ot, informe: ot.informe && {
-          veredicto: ot.informe.veredicto,
-          ...((ot.estado === 'Por recepcionar' || ot.estado === 'Cerrada') ? {
-            resultado: ot.informe.resultado, observaciones: ot.informe.observaciones
-          } : {})
-        },
-        liberaciones: (ot.liberaciones ?? []).map(item => ({ nombre: item.nombre, fecha: item.fecha, imagen: Boolean(item.imagen) })),
-        recepciones: (ot.recepciones ?? []).map(item => ({ conforme: item.conforme, imagen: Boolean(item.imagen) }))
-      };
-      return usuario?.rol === 'tecnico' && usuario.id === ot.responsableId ? { ...ot, borradorInforme } : ot;
-    });
+    const porActivo = new Map(equipos.map(equipo => [equipo.idActivo, equipo]));
+    const porContrato = new Map(contratos.map(contrato => [contrato.idContrato, contrato]));
+    const ordenes = filtrarInventario({ ordenes: [...remotas, ...demo.ordenes] }, equipos)
+      .filter(ot => usuario?.rol !== 'tecnico' || !workflow.rutaProveedor(ot))
+      .map(({ borradorInforme, ...original }) => {
+        const equipo = porActivo.get(original.idActivo);
+        const ot = workflow.completarProveedor(original, equipo, porContrato.get(equipo.idContrato));
+        if (usuario?.rol === 'servicio') {
+          const { coberturaProveedor, gestionesProveedor, enGarantia, adjuntosRepositorio, informeProveedor, ...visible } = ot;
+          const entrega = ['Por recepcionar', 'Cerrada'].includes(ot.estado);
+          return {
+            ...visible, informeProveedor: entrega && workflow.rutaProveedor(ot) && informeProveedor
+              ? { veredicto: informeProveedor.veredicto, observaciones: informeProveedor.observaciones } : null,
+            informe: ot.informe && {
+              veredicto: ot.informe.veredicto,
+              ...(entrega ? { resultado: ot.informe.resultado, observaciones: ot.informe.observaciones } : {})
+            },
+            liberaciones: (ot.liberaciones ?? []).map(item => ({ nombre: item.nombre, fecha: item.fecha, imagen: Boolean(item.imagen) })),
+            recepciones: (ot.recepciones ?? []).map(item => ({ conforme: item.conforme, imagen: Boolean(item.imagen) }))
+          };
+        }
+        return usuario?.rol === 'tecnico' && usuario.id === ot.responsableId ? { ...ot, borradorInforme } : ot;
+      });
     const configuracion = repositorio?.documentos.get('config/tecnicos.json')?.datos;
     return { ...demo, ordenes, disponibilidadTecnicos: { ...demo.disponibilidadTecnicos, ...configuracion } };
   }
@@ -377,6 +396,7 @@ const store = (() => {
     const inventario = await obtenerInventario();
     const { equipos } = inventario;
     const equipo = equipos.find(item => item.idActivo === idActivo);
+    const contrato = inventario.contratos.find(item => item.idContrato === equipo?.idContrato);
     return escribirEnSerie(async () => {
       const usuario = await obtenerSesion();
       const demo = leerDemo();
@@ -384,13 +404,13 @@ const store = (() => {
       if (estadoRepositorio().conectado) return escribirRepositorio(estado => {
         const remotas = ordenesRepositorio(estado);
         const numero = remotas.reduce((siguiente, ot) => Math.max(siguiente, Number(ot.folio.slice(3)) + 1), demo.siguienteFolio);
-        const ot = workflow.abrir({ equipo, usuario, ordenes: remotas, numero, falla, comentario });
+        const ot = workflow.abrir({ equipo, contrato, usuario, ordenes: remotas, numero, falla, comentario });
         return cambiosOT(estado, ot, null, [], inventario);
       });
       const remotas = ordenesRepositorio();
       const numero = remotas.reduce((siguiente, ot) => Math.max(siguiente, Number(ot.folio.slice(3)) + 1), demo.siguienteFolio);
       const ot = workflow.abrir({
-        equipo, usuario, ordenes: filtrarInventario(demo, equipos), numero, falla, comentario
+        equipo, contrato, usuario, ordenes: filtrarInventario(demo, equipos), numero, falla, comentario
       });
       demo.ordenes.push(ot);
       demo.siguienteFolio = numero + 1;
@@ -413,8 +433,10 @@ const store = (() => {
     return { ...inventario, demo, tecnicos: listarTecnicos(demo), usuarios: await listarUsuarios() };
   }
 
-  async function verificarCertificados(ot, estado) {
-    const ids = new Set((ot.informe?.equipoVerificacion ?? []).map(item => item.adjuntoId).filter(Boolean));
+  async function verificarAdjuntosInforme(ot, estado) {
+    const informe = workflow.informeVigente(ot);
+    const ids = new Set(workflow.rutaProveedor(ot) ? [informe?.adjuntoId].filter(Boolean)
+      : (informe?.equipoVerificacion ?? []).map(item => item.adjuntoId).filter(Boolean));
     const verificados = await Promise.all([...ids].map(async id => {
       if (estado && referenciaAdjunto(ot, id, estado)) return id;
       const adjunto = await transaccionAdjuntos('readonly', tabla => tabla.get(id)).catch(() => null);
@@ -485,9 +507,9 @@ const store = (() => {
         let archivos = [];
         if (accion === 'liberar' && usuario?.rol === 'jefe' && ot.estado === 'Por aprobar') {
           datos = {
-            aceptaDeclaracion: datos.aceptaDeclaracion, imagen: datos.imagen,
+            aceptaDeclaracion: datos.aceptaDeclaracion, imagen: datos.imagen, veredicto: datos.veredicto,
             repuestos: repuestosCompatibles(),
-            adjuntosVerificados: await verificarCertificados(ot, estado),
+            adjuntosVerificados: await verificarAdjuntosInforme(ot, estado),
             firmaValida: await verificarFirma(datos.imagen)
           };
         }
@@ -516,9 +538,19 @@ const store = (() => {
             repuestos: repuestosCompatibles()
           };
         }
+        if (['informeProveedor', 'proveedorNoInterviene'].includes(accion) && usuario?.rol === 'jefe' &&
+            ot.estado === 'Con proveedor') {
+          const { archivo, ...campos } = datos;
+          await validarAdjunto(archivo, 'El documento del proveedor');
+          const adjunto = { id: crypto.randomUUID(), otId: ot.id, nombreArchivo: archivo.name, archivo };
+          archivos.push(adjunto);
+          datos = { ...campos, adjuntoId: adjunto.id, nombreArchivo: adjunto.nombreArchivo,
+            adjuntosVerificados: new Set([adjunto.id]) };
+        }
+        const contrato = inventario.contratos.find(item => item.idContrato === equipo.idContrato);
         const actualizada = accion === 'guardarBorrador'
           ? { ...ot, borradorInforme: datos.informe, revisionInforme: crypto.randomUUID() }
-          : workflow.actualizarOT({ ot, equipo, usuario, accion, datos, tecnicos: listarTecnicos(estado
+          : workflow.actualizarOT({ ot, equipo, contrato, usuario, accion, datos, tecnicos: listarTecnicos(estado
             ? { disponibilidadTecnicos: estado.documentos.get('config/tecnicos.json')?.datos } : demo) });
         if (estado && accion !== 'guardarBorrador') {
           for (const equipo of actualizada.informe?.equipoVerificacion ?? []) {
@@ -630,19 +662,19 @@ const store = (() => {
     await transaccionAdjuntos('readwrite', tabla => ids.forEach(id => tabla.delete(id))).catch(() => {});
   }
 
-  async function validarCertificado(archivo) {
+  async function validarAdjunto(archivo, etiqueta = 'El certificado de calibración') {
     const firmas = {
       'image/jpeg': [255, 216, 255],
       'image/png': [137, 80, 78, 71, 13, 10, 26, 10],
       'application/pdf': [37, 80, 68, 70, 45]
     };
-    const firma = firmas[archivo.type];
-    if (!firma || archivo.size > 2 * 1024 * 1024) {
-      throw new Error('Cada certificado debe ser JPG, PNG o PDF y pesar hasta 2 MB.');
+    const firma = firmas[archivo?.type];
+    if (!firma || !archivo.size || archivo.size > 2 * 1024 * 1024) {
+      throw new Error(`${etiqueta} debe ser JPG, PNG o PDF y pesar hasta 2 MB.`);
     }
     const encabezado = new Uint8Array(await archivo.slice(0, firma.length).arrayBuffer());
     if (!firma.every((byte, indice) => encabezado[indice] === byte)) {
-      throw new Error('El contenido del certificado no coincide con su formato.');
+      throw new Error(`${etiqueta} no coincide con su formato.`);
     }
   }
 
@@ -652,7 +684,7 @@ const store = (() => {
     const equipoVerificacion = await Promise.all(informe.equipoVerificacion.map(async (equipo, indice) => {
       const archivo = seleccionados[indice];
       if (archivo) {
-        await validarCertificado(archivo);
+        await validarAdjunto(archivo);
         const id = crypto.randomUUID();
         archivos.push({ id, otId: ot.id, nombreArchivo: archivo.name, archivo });
         return { ...equipo, adjuntoId: id, nombreArchivo: archivo.name };
@@ -672,6 +704,8 @@ const store = (() => {
     const usuario = await obtenerSesion();
     const { ordenes } = await obtenerDemo();
     const ot = ordenes.find(orden => {
+      if (usuario?.rol === 'jefe' && (orden.informeProveedor?.adjuntoId === id ||
+          orden.gestionesProveedor.some(gestion => gestion.adjuntoId === id))) return true;
       const propio = usuario?.rol === 'tecnico' && usuario.id === orden.responsableId;
       const equipos = [...(orden.informe?.equipoVerificacion ?? []),
         ...(propio ? orden.borradorInforme?.equipoVerificacion ?? [] : [])];
@@ -681,7 +715,7 @@ const store = (() => {
     const remoto = referenciaAdjunto(ot, id);
     if (remoto) {
       const archivo = new Blob([await github.bytes(remoto.sha, sessionStorage.getItem(claveConexion))], { type: remoto.tipo });
-      await validarCertificado(archivo);
+      await validarAdjunto(archivo, 'El archivo adjunto');
       return { ...remoto, archivo };
     }
     const guardado = await transaccionAdjuntos('readonly', tabla => tabla.get(id));

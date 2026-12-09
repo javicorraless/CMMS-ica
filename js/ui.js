@@ -89,15 +89,17 @@ function disponibilidad(equipo, ot) {
     case 'En proceso':
     case 'En espera':
       return 'No usar: equipo en intervención';
+    case 'Con proveedor':
+      return 'No usar';
     case 'Por aprobar':
       return 'No usar: falta validación';
     case 'Por recepcionar':
-      return workflow.liberacionVigente(ot) && ['Operativo', 'Operativo con observaciones'].includes(ot.informe?.veredicto)
+      return workflow.liberacionVigente(ot) && ['Operativo', 'Operativo con observaciones'].includes(workflow.informeVigente(ot)?.veredicto)
         ? 'Liberado para entrega: falta recepción conforme'
         : 'No usar: falta recepción';
     case 'Cerrada':
       return workflow.liberacionVigente(ot) && ot.recepciones?.at(-1)?.conforme && ot.recepciones.at(-1)?.imagen
-        && ['Operativo', 'Operativo con observaciones'].includes(ot.informe?.veredicto)
+        && ['Operativo', 'Operativo con observaciones'].includes(workflow.informeVigente(ot)?.veredicto)
         ? 'Disponible para uso clínico'
         : 'No usar';
     default:
@@ -133,9 +135,9 @@ function fichaPruebaCatalogo(prueba) {
   return ficha;
 }
 
-function descargarCertificado(id, nombre) {
+function descargarCertificado(id, nombre, tipo = 'certificado') {
   const zona = elemento('div', undefined, 'mb-2');
-  const enlace = elemento('a', nombre ? `Abrir certificado: ${nombre}` : 'Abrir certificado',
+  const enlace = elemento('a', nombre ? `Abrir ${tipo}: ${nombre}` : `Abrir ${tipo}`,
     'btn btn-sm btn-outline-primary text-break');
   enlace.href = '#';
   const estado = elemento('small', undefined, 'd-block text-danger');
@@ -151,11 +153,11 @@ function descargarCertificado(id, nombre) {
     estado.textContent = '';
     try {
       const adjunto = await store.obtenerAdjunto(id);
-      if (!adjunto) throw new Error('El certificado no está disponible en este navegador.');
+      if (!adjunto) throw new Error('El archivo no está disponible en este navegador.');
       const url = URL.createObjectURL(adjunto.archivo);
       if (ventana && !ventana.closed) ventana.location.replace(url);
       else {
-        const abrir = elemento('a', 'Ver certificado en una pestaña nueva');
+        const abrir = elemento('a', `Ver ${tipo} en una pestaña nueva`);
         abrir.href = url;
         abrir.target = '_blank';
         abrir.rel = 'noopener';
@@ -315,6 +317,10 @@ function resumenInforme(informe, nombres) {
   return resumen;
 }
 
+function estadoVisibleServicio(estado) {
+  return estado === 'Con proveedor' ? 'Con proveedor (en proceso)' : estado;
+}
+
 function tarjeta(equipo, ordenes, rol, reportar) {
   const tarjeta = elemento('article', undefined, 'card h-100');
   const cuerpo = elemento('div', undefined, 'card-body');
@@ -329,7 +335,7 @@ function tarjeta(equipo, ordenes, rol, reportar) {
   );
   for (const orden of ordenes) {
     if (rol === 'servicio' && orden.estado === 'Cerrada') continue;
-    const texto = rol === 'servicio' ? orden.estado : `${orden.folio} · ${orden.estado}`;
+    const texto = rol === 'servicio' ? estadoVisibleServicio(orden.estado) : `${orden.folio} · ${orden.estado}`;
     cuerpo.append(elemento('p', texto, 'mb-1 fw-semibold'));
   }
   if (reportar && !activa) {
@@ -379,6 +385,9 @@ function prepararNotificaciones(actualizar, obtenerDestino) {
   return async demo => {
     const notificaciones = await store.listarNotificaciones(demo);
     noLeidas = notificaciones.filter(item => !item.leida);
+    resumen.classList.toggle('btn-warning', noLeidas.length > 0);
+    resumen.classList.toggle('btn-outline-warning', noLeidas.length === 0);
+    resumen.classList.toggle('text-dark', noLeidas.length === 0);
     contador.textContent = noLeidas.length;
     contador.setAttribute('aria-label', `${noLeidas.length} sin leer`);
     marcar.disabled = !noLeidas.length;

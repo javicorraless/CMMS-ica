@@ -1,4 +1,29 @@
-function generarFichaPDF(ot, inventario, anteriores, usuarios, enlaceAdjunto) {
+async function generarFichaPDF(ot, inventario, anteriores, usuarios, enlaceAdjunto, vistaProveedor) {
+  const generar = vista => componerFichaPDF(ot, inventario, anteriores, usuarios, enlaceAdjunto, vista);
+  if (vistaProveedor?.tipo !== 'application/pdf') return generar(vistaProveedor).bytes;
+  const biblioteca = window.PDFLib?.PDFDocument;
+  if (!biblioteca) return generar().bytes;
+  try {
+    const { bytes, paginaProveedor } = generar(vistaProveedor);
+    const fichaProveedor = await biblioteca.load(bytes, { updateMetadata: false });
+    const [primeraPagina] = await fichaProveedor.embedPdf(vistaProveedor.bytes, [0]);
+    const pagina = fichaProveedor.getPage(paginaProveedor - 1);
+    const margen = 15 * 72 / 25.4;
+    const altoDisponible = 223 * 72 / 25.4;
+    const escala = Math.min((pagina.getWidth() - 2 * margen) / primeraPagina.width, altoDisponible / primeraPagina.height);
+    pagina.drawPage(primeraPagina, {
+      x: (pagina.getWidth() - primeraPagina.width * escala) / 2,
+      y: pagina.getHeight() - 50 * 72 / 25.4 - primeraPagina.height * escala,
+      xScale: escala, yScale: escala
+    });
+    return await fichaProveedor.save();
+  } catch {
+    // La ficha conserva el enlace cuando el original no admite una vista previa.
+    return generar().bytes;
+  }
+}
+
+function componerFichaPDF(ot, inventario, anteriores, usuarios, enlaceAdjunto, vistaProveedor) {
   if (!window.jspdf?.jsPDF) throw new Error('No se pudo cargar la biblioteca PDF. Recarga antes de guardar en GitHub.');
   const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true, putOnlyUsedFonts: true });
   const equipo = inventario.equipos.find(item => item.idActivo === ot.idActivo);
@@ -14,6 +39,7 @@ function generarFichaPDF(ot, inventario, anteriores, usuarios, enlaceAdjunto) {
   const tinta = '#243548';
   let y;
   let numeroSeccion = 0;
+  let paginaProveedor;
 
   function iniciarPagina() {
     pdf.setFillColor(azul);
@@ -126,6 +152,45 @@ function generarFichaPDF(ot, inventario, anteriores, usuarios, enlaceAdjunto) {
     y += tamaño.height * factor + 5;
   }
 
+  function documentoProveedor(registro) {
+    const adjunto = ot.adjuntosRepositorio?.find(item => item.id === registro.adjuntoId);
+    if (adjunto) {
+      espacio(7);
+      estilo(9, false, '#235987');
+      pdf.textWithLink('Abrir documento del proveedor en GitHub', margen + 48, y + 3, { url: enlaceAdjunto(adjunto) });
+      y += 6;
+    } else if (registro.nombreArchivo) campo('Documento del proveedor', registro.nombreArchivo);
+  }
+
+  function mostrarVistaProveedor() {
+    if (!vistaProveedor) return;
+    if (vistaProveedor.tipo === 'application/pdf') {
+      pdf.addPage();
+      iniciarPagina();
+      subtitulo('Informe del proveedor · Primera página del documento');
+      paginaProveedor = pdf.getNumberOfPages();
+      y = fondo;
+      return;
+    }
+    const { bytes, tipo } = vistaProveedor;
+    const formato = tipo === 'image/png' ? 'PNG' : 'JPEG';
+    try {
+      const tamaño = pdf.getImageProperties(bytes);
+      if (!tamaño.width || !tamaño.height) return;
+      const factor = Math.min(ancho / tamaño.width, 138 / tamaño.height);
+      const anchoImagen = tamaño.width * factor;
+      const altoImagen = tamaño.height * factor;
+      if (y + altoImagen + 5 > fondo) {
+        espacio(altoImagen + 5);
+        subtitulo('Informe del proveedor (imagen)');
+      }
+      pdf.addImage(bytes, formato, margen + (ancho - anchoImagen) / 2, y, anchoImagen, altoImagen);
+      y += altoImagen + 5;
+    } catch {
+      // El enlace al documento original permanece disponible.
+    }
+  }
+
   iniciarPagina();
   seccion('Solicitud y equipo');
   campo('Apertura', fecha(ot.fechaApertura));
@@ -143,14 +208,39 @@ function generarFichaPDF(ot, inventario, anteriores, usuarios, enlaceAdjunto) {
   campo('Responsable', nombres.get(ot.responsableId));
   campo('Asignación', fecha(ot.historial.findLast(paso => paso.accion === 'asignar')?.fecha));
   const antecedentes = anteriores.filter(item => item.idActivo === ot.idActivo && item.id !== ot.id)
-    .map(item => `${item.folio}: ${item.falla} (${item.informe?.veredicto ?? item.estado})`);
+    .map(item => `${item.folio}: ${item.falla} (${workflow.informeVigente(item)?.veredicto ?? item.estado})`);
   campo('Antecedentes', antecedentes.length ? antecedentes.join(' · ') : 'Sin OT anteriores');
 
   seccion('Falla reportada por el usuario');
   campo('Falla', ot.falla);
   campo('Comentario del servicio', ot.comentario);
 
-  if (ot.informe) {
+  if (ot.gestionesProveedor?.length || ot.informeProveedor) {
+    seccion('Gestión con el proveedor');
+    for (const gestion of ot.gestionesProveedor ?? []) {
+      subtitulo(gestion.tipo);
+      campo('Fecha y responsable', `${fecha(gestion.fecha)} · ${nombres.get(gestion.usuarioId) ?? gestion.usuarioId}`);
+      for (const [etiqueta, valor] of [['Proveedor contactado', gestion.proveedor],
+        [gestion.proveedor ? 'Contacto del proveedor' : 'Persona contactada', gestion.contacto], ['N° de caso', gestion.numeroCaso],
+        ['Motivo', gestion.motivo], ['Comentario', gestion.comentario]]) {
+        if (valor) campo(etiqueta, valor);
+      }
+      if (gestion.adjuntoId !== ot.informeProveedor?.adjuntoId) documentoProveedor(gestion);
+    }
+    if (ot.informeProveedor) {
+      const informe = ot.informeProveedor;
+      subtitulo(`${numeroSeccion}.1. Informe del proveedor`);
+      campo('Fecha y hora de entrega', fecha(informe.fechaEntrega));
+      if (informe.numero) campo('N° de informe u orden', informe.numero);
+      if (informe.trabajo) campo('Trabajo realizado', informe.trabajo);
+      if (informe.veredicto) campo('Veredicto', informe.veredicto);
+      if (informe.observaciones) campo('Observaciones', informe.observaciones);
+      documentoProveedor(informe);
+      mostrarVistaProveedor();
+    }
+  }
+
+  if (ot.informe && !workflow.rutaProveedor(ot)) {
     const informe = ot.informe;
     seccion('Informe técnico');
     campo('Diagnóstico', informe.diagnostico);
@@ -224,6 +314,7 @@ function generarFichaPDF(ot, inventario, anteriores, usuarios, enlaceAdjunto) {
     campo('Jefatura', registro.nombre);
     campo('Fecha', fecha(registro.fecha));
     campo('Declaración', registro.declaracion);
+    if (registro.veredicto) campo('Veredicto de liberación', registro.veredicto);
     firma(registro);
   }
   for (const registro of ot.recepciones ?? []) {
@@ -237,20 +328,19 @@ function generarFichaPDF(ot, inventario, anteriores, usuarios, enlaceAdjunto) {
   seccion('Historial y tiempos por etapa');
   const acciones = { abrir: 'Apertura', asignar: 'Asignación', iniciar: 'Inicio', enviarInforme: 'Envío a aprobación',
     liberar: 'Liberación', recepcionar: 'Recepción', devolver: 'Devolución', esperar: 'En espera',
-    reanudar: 'Reanudación', condicion: 'Condición de uso' };
+    reanudar: 'Reanudación', condicion: 'Condición de uso',
+    proveedorACargo: 'El proveedor se hace cargo', proveedorNoCubre: 'El proveedor no cubre',
+    informeProveedor: 'Informe del proveedor', proveedorNoInterviene: 'El proveedor no interviene' };
   if (ot.historial.length) tabla([['Fecha y hora', 40], ['Usuario', 38], ['Movimiento y detalle', 102]],
     ot.historial.map(paso => [
       fecha(paso.fecha), nombres.get(paso.usuarioId) ?? paso.usuarioId,
       [acciones[paso.accion] ?? paso.accion, paso.estadoNuevo, nombres.get(paso.responsableId),
-        paso.prioridad, paso.condicionUso, paso.motivoDevolucion, paso.motivoEspera,
+        paso.prioridad, paso.condicionUso, paso.motivoDevolucion, paso.motivoEspera, paso.motivoProveedor,
         paso.comentario, paso.indicacionesUso].filter(Boolean).join(' · ')
     ]));
-  const tiempos = workflow.tiemposPorEstado(ot);
-  const etapas = { Abierta: 'Asignación', Asignada: 'Inicio', 'En proceso': 'Trabajo', 'En espera': 'Espera',
-    'Por aprobar': 'Aprobación', 'Por recepcionar': 'Recepción' };
-  tabla([['Etapa', 110], ['Duración', 70]], Object.entries(etapas)
-    .map(([estado, titulo]) => [titulo, duracion(tiempos[estado] ?? 0)]));
-  campo(ot.fechaCierre ? 'Tiempo total' : 'Tiempo transcurrido', duracion(Object.values(tiempos).reduce((suma, ms) => suma + ms, 0)));
+  const tiempos = workflow.resumenTiempos(ot);
+  tabla([['Etapa', 110], ['Duración', 70]], tiempos.filas.map(([titulo, minutos]) => [titulo, duracion(minutos * 60000)]));
+  campo(ot.fechaCierre ? 'Tiempo total' : 'Tiempo transcurrido', duracion(tiempos.total * 60000));
   if (ot.fechaCierre) campo('Cierre', fecha(ot.fechaCierre));
   const paginas = pdf.getNumberOfPages();
   for (let pagina = 1; pagina <= paginas; pagina++) {
@@ -261,5 +351,5 @@ function generarFichaPDF(ot, inventario, anteriores, usuarios, enlaceAdjunto) {
     pdf.text(ot.folio, margen, 289);
     pdf.text(`Página ${pagina} de ${paginas}`, margen + ancho, 289, { align: 'right' });
   }
-  return new Uint8Array(pdf.output('arraybuffer'));
+  return { bytes: new Uint8Array(pdf.output('arraybuffer')), paginaProveedor };
 }

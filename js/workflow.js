@@ -4,6 +4,12 @@ const workflow = (() => {
   const motivosAusencia = ['Turno libre', 'Licencia', 'Vacaciones', 'Capacitación', 'Otro'];
   const motivosEspera = ['Repuesto', 'Escalado a proveedor o servicio externo', 'Equipo no entregado por el servicio', 'Otro'];
   const motivosDevolucion = ['Ampliar o repetir pruebas', 'Revisar el veredicto', 'Corregir datos del informe', 'Otro'];
+  const motivosSinCobertura = ['Falla fuera de la cobertura', 'Exclusión del contrato, por ejemplo desgaste o mal uso',
+    'Garantía no aplicable', 'Otro'];
+  const veredictosProveedor = ['Operativo', 'Operativo con observaciones', 'Fuera de servicio', 'Propuesto para baja'];
+  const etapas = [['Abierta', 'Asignación'], ['Asignada', 'Inicio'], ['En proceso', 'Trabajo'],
+    ['En espera', 'Espera'], ['Con proveedor', 'Proveedor'], ['Por aprobar', 'Aprobación'], ['Por recepcionar', 'Recepción']];
+  const texto = valor => typeof valor === 'string' ? valor.trim() : '';
   const declaracionLiberacion = 'Revisé el informe y su documentación, y valido el veredicto sobre el uso clínico del equipo';
 
   function listarPlazos() {
@@ -26,7 +32,7 @@ const workflow = (() => {
     return estaActiva(ot) && Date.parse(ot.limiteCierre) < ahora;
   }
 
-  function abrir({ equipo, usuario, ordenes, numero, falla, comentario }) {
+  function abrir({ equipo, contrato, usuario, ordenes, numero, falla, comentario }) {
     if (usuario?.rol !== 'servicio' || !equipo || equipo.servicio !== usuario.servicio) {
       throw new Error('Solo el servicio clínico puede reportar fallas de sus equipos.');
     }
@@ -48,6 +54,7 @@ const workflow = (() => {
       condicionUso: 'Pendiente de evaluación', prioridad: equipo.criticidad, estado,
       ...calcularPlazos(equipo.criticidad, fechaApertura),
       enGarantia: garantiaVigente(equipo, ahora), responsableId: null,
+      coberturaProveedor: cobertura(equipo, contrato, ahora), gestionesProveedor: [], informeProveedor: null,
       historial: [{
         fecha: fechaApertura, usuarioId: usuario.id, estadoAnterior: null, estadoNuevo: estado,
         motivoEspera: null, comentario
@@ -57,11 +64,66 @@ const workflow = (() => {
   }
 
   function garantiaVigente(equipo, fecha = new Date()) {
-    const fechaLocal = [
+    return fechaLocal(fecha) <= equipo.garantiaHasta;
+  }
+
+  function fechaLocal(fecha) {
+    return [
       fecha.getFullYear(), String(fecha.getMonth() + 1).padStart(2, '0'),
       String(fecha.getDate()).padStart(2, '0')
     ].join('-');
-    return fechaLocal <= equipo.garantiaHasta;
+  }
+
+  function situacionContrato(contrato, hoy = fechaLocal(new Date())) {
+    const dias = (Date.parse(contrato.fechaVencimiento) - Date.parse(hoy)) / 86400000;
+    return hoy < contrato.fechaInicio ? 'No iniciado' : dias < 0 ? 'Vencido' : dias <= 90 ? 'Por vencer' : 'Vigente';
+  }
+
+  function cobertura(equipo, contrato, fecha) {
+    return { garantia: garantiaVigente(equipo, fecha),
+      contrato: Boolean(contrato && ['Vigente', 'Por vencer'].includes(situacionContrato(contrato, fechaLocal(fecha)))) };
+  }
+
+  function completarProveedor(ot, equipo, contrato) {
+    return { ...ot,
+      coberturaProveedor: ot.coberturaProveedor ?? cobertura(equipo, contrato, new Date(ot.fechaApertura)),
+      gestionesProveedor: ot.gestionesProveedor ?? [], informeProveedor: ot.informeProveedor ?? null };
+  }
+
+  function tieneCobertura(ot) {
+    return Boolean(ot.coberturaProveedor?.garantia || ot.coberturaProveedor?.contrato);
+  }
+
+  function datosProveedor(equipo, contrato) {
+    return {
+      proveedor: texto(contrato?.proveedor) || texto(equipo?.proveedor),
+      contacto: texto(contrato?.contacto)
+    };
+  }
+
+  function ultimaExcepcionProveedor(ot) {
+    const ultima = ot.gestionesProveedor?.at(-1);
+    return ['No cubre', 'No interviene'].includes(ultima?.tipo) ? ultima : null;
+  }
+
+  function rutaProveedor(ot) {
+    return ot.estado === 'Con proveedor' || (['Por aprobar', 'Por recepcionar', 'Cerrada'].includes(ot.estado) &&
+      ot.historial.findLast(paso => paso.estadoNuevo === 'Por aprobar' && paso.estadoAnterior !== paso.estadoNuevo)
+        ?.estadoAnterior === 'Con proveedor');
+  }
+
+  function informeVigente(ot) {
+    return rutaProveedor(ot) ? ot.informeProveedor : ot.informe;
+  }
+
+  function validarInformeProveedor(datos, ot, ahora, adjuntos) {
+    const entrega = Date.parse(datos?.fechaEntrega);
+    const inicio = ot.gestionesProveedor.findLast(item => item.tipo === 'A cargo')?.fecha;
+    if (!inicio || !Number.isFinite(entrega) || entrega < Date.parse(inicio) || entrega > Date.parse(ahora)) {
+      throw new Error('La fecha de entrega debe estar entre la entrega al proveedor y el momento actual.');
+    }
+    if (!datos.adjuntoId || !adjuntos?.has(datos.adjuntoId)) throw new Error('Adjunta el documento del proveedor.');
+    return { fechaEntrega: new Date(entrega).toISOString(), adjuntoId: datos.adjuntoId, nombreArchivo: datos.nombreArchivo };
   }
 
   function enEvaluacion(ot) {
@@ -86,7 +148,8 @@ const workflow = (() => {
       ot.historial.findLast(paso => paso.estadoAnterior === 'Por recepcionar')?.estadoNuevo === 'En proceso';
   }
 
-  function actualizarOT({ ot, equipo, usuario, accion, datos, tecnicos }) {
+  function actualizarOT({ ot, equipo, contrato, usuario, accion, datos, tecnicos }) {
+    ot = completarProveedor(ot, equipo, contrato);
     if (!estaActiva(ot)) throw new Error('La OT ya está cerrada o anulada.');
     if (accion === 'recepcionar') {
       if (usuario?.rol !== 'servicio' || usuario.id !== ot.solicitanteId || equipo?.servicio !== usuario.servicio) {
@@ -104,7 +167,50 @@ const workflow = (() => {
       estadoNuevo: ot.estado, motivoEspera: null, comentario, accion
     };
     let cambios;
+    const gestion = (tipo, campos) => ({ gestionesProveedor: [...ot.gestionesProveedor, {
+      tipo, fecha: paso.fecha, usuarioId: usuario.id, ...campos
+    }] });
+    const proveedor = rutaProveedor(ot);
+    if (proveedor) paso.rutaProveedor = true;
+    const pendienteProveedor = ot.estado === 'Abierta' && tieneCobertura(ot) && !ultimaExcepcionProveedor(ot);
+    if (pendienteProveedor && ['prioridad', 'condicion', 'anular'].includes(accion)) {
+      throw new Error('Registra primero la decisión del proveedor.');
+    }
     switch (accion) {
+      case 'proveedorACargo':
+      case 'proveedorNoCubre': {
+        if (ot.estado !== 'Abierta' || !tieneCobertura(ot)) throw new Error('Esta decisión requiere una OT abierta con cobertura.');
+        if (accion === 'proveedorACargo') {
+          paso.estadoNuevo = 'Con proveedor';
+          cambios = { ...gestion('A cargo', { ...datosProveedor(equipo, contrato), comentario }),
+            responsableId: null, condicionUso: 'Pendiente de evaluación', indicacionesUso: '', informeProveedor: null };
+        } else {
+          if (!motivosSinCobertura.includes(datos.motivo) || !comentario) throw new Error('Selecciona un motivo e ingresa un comentario.');
+          paso.motivoProveedor = datos.motivo;
+          const { proveedor } = datosProveedor(equipo, contrato);
+          cambios = gestion('No cubre', { proveedor, motivo: datos.motivo, comentario });
+        }
+        break;
+      }
+      case 'informeProveedor':
+      case 'proveedorNoInterviene': {
+        if (ot.estado !== 'Con proveedor') throw new Error('Esta decisión requiere una OT con el proveedor.');
+        if (accion === 'informeProveedor') {
+          const informeProveedor = validarInformeProveedor(datos, ot, paso.fecha, datos.adjuntosVerificados);
+          paso.estadoNuevo = 'Por aprobar';
+          cambios = { ...gestion('Informe registrado', { adjuntoId: informeProveedor.adjuntoId,
+            nombreArchivo: informeProveedor.nombreArchivo }), informeProveedor };
+        } else {
+          const motivo = texto(datos.motivo);
+          if (!motivo || !datos.adjuntosVerificados?.has(datos.adjuntoId)) {
+            throw new Error('Ingresa el motivo y adjunta el documento del proveedor.');
+          }
+          paso.estadoNuevo = 'Abierta';
+          paso.motivoProveedor = motivo;
+          cambios = gestion('No interviene', { motivo, adjuntoId: datos.adjuntoId, nombreArchivo: datos.nombreArchivo });
+        }
+        break;
+      }
       case 'iniciar':
         if (ot.estado !== 'Asignada') throw new Error('Solo se puede iniciar una OT asignada.');
         paso.estadoNuevo = 'En proceso';
@@ -133,10 +239,11 @@ const workflow = (() => {
         if (ot.estado !== 'Por aprobar') throw new Error('Solo se puede devolver una OT por aprobar.');
         if (!motivosDevolucion.includes(datos.motivoDevolucion)) throw new Error('Selecciona el motivo de devolución.');
         if (!comentario) throw new Error('Ingresa el comentario de devolución.');
-        paso.estadoNuevo = 'En proceso';
+        paso.estadoNuevo = proveedor ? 'Con proveedor' : 'En proceso';
         paso.responsableId = ot.responsableId;
         paso.motivoDevolucion = datos.motivoDevolucion;
-        cambios = { borradorInforme: ot.informe, revisionInforme: null };
+        cambios = proveedor ? gestion('Devolución', { motivo: datos.motivoDevolucion, comentario })
+          : { borradorInforme: ot.informe, revisionInforme: null };
         break;
       case 'liberar': {
         if (ot.estado !== 'Por aprobar') throw new Error('Solo se puede liberar una OT por aprobar.');
@@ -145,19 +252,28 @@ const workflow = (() => {
           throw new Error('Dibuja la firma de jefatura antes de liberar.');
         }
         try {
-          if (!ot.informe) throw new Error('La OT no tiene un informe enviado.');
-          const revisado = informeTecnico.validar(ot.informe, ot, datos.repuestos, paso.fecha, tecnicos);
-          if (revisado.equipoVerificacion.some(equipo => !datos.adjuntosVerificados?.has(equipo.adjuntoId))) {
-            throw new Error('Falta un certificado de calibración adjunto.');
+          if (proveedor) {
+            validarInformeProveedor(ot.informeProveedor, ot, paso.fecha, datos.adjuntosVerificados);
+            if (!veredictosProveedor.includes(datos.veredicto)) throw new Error('Selecciona el veredicto del equipo.');
+          } else {
+            if (!ot.informe) throw new Error('La OT no tiene un informe enviado.');
+            const revisado = informeTecnico.validar(ot.informe, ot, datos.repuestos, paso.fecha, tecnicos);
+            if (revisado.equipoVerificacion.some(equipo => !datos.adjuntosVerificados?.has(equipo.adjuntoId))) {
+              throw new Error('Falta un certificado de calibración adjunto.');
+            }
           }
         } catch (error) {
           throw new Error(`No se pudo liberar la OT. ${error.message}`);
         }
         paso.estadoNuevo = 'Por recepcionar';
-        cambios = { liberaciones: [...(ot.liberaciones ?? []), {
-          usuarioId: usuario.id, nombre: usuario.nombre, fecha: paso.fecha,
-          imagen: datos.imagen, declaracion: declaracionLiberacion
-        }] };
+        cambios = {
+          ...(proveedor ? { informeProveedor: { ...ot.informeProveedor, veredicto: datos.veredicto } } : {}),
+          liberaciones: [...(ot.liberaciones ?? []), {
+            usuarioId: usuario.id, nombre: usuario.nombre, fecha: paso.fecha,
+            imagen: datos.imagen, declaracion: declaracionLiberacion,
+            ...(proveedor ? { veredicto: datos.veredicto } : {})
+          }]
+        };
         break;
       }
       case 'recordarRecepcion':
@@ -178,7 +294,7 @@ const workflow = (() => {
         if (conforme && (datos.firmaValida !== true || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(datos.imagen ?? ''))) {
           throw new Error('Dibuja la firma de recepción para cerrar la OT.');
         }
-        paso.estadoNuevo = conforme ? 'Cerrada' : 'En proceso';
+        paso.estadoNuevo = conforme ? 'Cerrada' : proveedor ? 'Con proveedor' : 'En proceso';
         paso.responsableId = ot.responsableId;
         paso.conforme = conforme;
         cambios = {
@@ -187,12 +303,15 @@ const workflow = (() => {
             conforme, comentario, imagen: conforme ? datos.imagen : null
           }],
           fechaCierre: conforme ? paso.fecha : null,
-          ...(!conforme ? { borradorInforme: ot.informe, revisionInforme: null } : {})
+          ...(!conforme && proveedor ? gestion('Devolución', { motivo: 'Recepción no conforme', comentario }) : {}),
+          ...(!conforme && !proveedor ? { borradorInforme: ot.informe, revisionInforme: null } : {})
         };
         break;
       }
       case 'asignar': {
-        if (garantiaVigente(equipo)) throw new Error('Este equipo está en garantía. Evaluar con proveedor');
+        if (proveedor || (tieneCobertura(ot) && !ultimaExcepcionProveedor(ot))) {
+          throw new Error('Registra que el proveedor no cubre o no interviene antes de asignar la OT.');
+        }
         const tecnico = tecnicos.find(item => item.id === datos.responsableId);
         if (!tecnico || tecnico.disponibilidad !== 'Disponible') throw new Error('Selecciona un técnico disponible.');
         if (ot.responsableId === tecnico.id && !enCorreccionPorRecepcion(ot)) {
@@ -265,17 +384,36 @@ const workflow = (() => {
     return tiempos;
   }
 
+  function resumenTiempos(ot) {
+    const tiempos = tiemposPorEstado(ot);
+    let acumulado = 0;
+    const filas = etapas.map(([estado, nombre]) => {
+      const anterior = Math.floor(acumulado / 60000);
+      acumulado += tiempos[estado] ?? 0;
+      return [nombre, Math.floor(acumulado / 60000) - anterior];
+    });
+    return { filas, total: Math.floor(acumulado / 60000) };
+  }
+
+  function inicioAtencion(ot) {
+    return ot.historial.find(paso => paso.estadoAnterior !== paso.estadoNuevo &&
+      ['En proceso', 'Con proveedor'].includes(paso.estadoNuevo))?.fecha;
+  }
+
   function notificaciones(ordenes, usuario) {
     return ordenes.flatMap(ot => ot.historial.flatMap((paso, indice) => {
       const cambioEstado = paso.estadoAnterior !== paso.estadoNuevo;
-      const apertura = paso.estadoNuevo === 'Abierta';
+      const apertura = paso.estadoAnterior == null && paso.estadoNuevo === 'Abierta';
+      const accionProveedor = ['proveedorACargo', 'proveedorNoCubre', 'informeProveedor', 'proveedorNoInterviene'].includes(paso.accion)
+        || paso.estadoNuevo === 'Con proveedor' || Boolean(paso.rutaProveedor);
+      if (accionProveedor && paso.usuarioId === usuario.id) return [];
       const esSolicitante = usuario.id === ot.solicitanteId;
       const avisaJefatura = usuario.rol === 'jefe' &&
         cambioEstado && (apertura || paso.estadoNuevo === 'Por aprobar' || paso.estadoAnterior === 'Por recepcionar');
       const avisaTecnico = usuario.rol === 'tecnico' &&
         (['asignar', 'devolver'].includes(paso.accion) || (paso.accion === 'recepcionar' && paso.conforme === false)) &&
         paso.responsableId === usuario.id;
-      const avisaServicio = esSolicitante && (cambioEstado || ['condicion', 'recordarRecepcion'].includes(paso.accion));
+      const avisaServicio = esSolicitante && (cambioEstado || ['condicion', 'recordarRecepcion', 'proveedorNoCubre'].includes(paso.accion));
       if (!avisaServicio && !avisaJefatura && !avisaTecnico) return [];
       let mensaje = apertura
         ? (esSolicitante ? 'Solicitud registrada' : 'Nueva solicitud de mantenimiento')
@@ -285,10 +423,12 @@ const workflow = (() => {
         mensaje = 'Responsable confirmado para corregir la recepción no conforme';
       }
       if (paso.accion === 'devolver') {
-        const aviso = avisaTecnico ? 'OT devuelta para corrección' : 'OT devuelta al técnico';
+        const aviso = avisaTecnico ? 'OT devuelta para corrección'
+          : paso.estadoNuevo === 'Con proveedor' ? 'OT devuelta al proveedor' : 'OT devuelta al técnico';
         mensaje = [aviso, paso.motivoDevolucion, avisaTecnico ? paso.comentario : ''].filter(Boolean).join(' · ');
       }
       if (paso.accion === 'liberar') mensaje = 'Equipo liberado para entrega · pendiente de recepción';
+      if (paso.accion === 'proveedorNoCubre') mensaje = 'Se registró la decisión del proveedor · OT abierta';
       if (paso.accion === 'recordarRecepcion') mensaje = 'Recordatorio de jefatura: recepción pendiente';
       if (paso.accion === 'recepcionar') mensaje = paso.conforme ? 'Recepción conforme · OT cerrada'
         : 'Recepción no conforme';
@@ -305,7 +445,10 @@ const workflow = (() => {
 
   return {
     abrir, garantiaVigente, estaActiva, estaAtrasada, enEvaluacion, liberacionVigente, enCorreccionPorRecepcion,
-    actualizarOT, validarDisponibilidad, listarPlazos,
-    etapasCarga, motivosAusencia, motivosEspera, motivosDevolucion, declaracionLiberacion, validarTecnico, inicioEtapa, tiemposPorEstado, notificaciones
+    actualizarOT, validarDisponibilidad, listarPlazos, situacionContrato, completarProveedor, tieneCobertura, datosProveedor,
+    ultimaExcepcionProveedor, rutaProveedor, informeVigente, motivosSinCobertura, veredictosProveedor,
+    etapasCarga, motivosAusencia, motivosEspera, motivosDevolucion, declaracionLiberacion, validarTecnico,
+    inicioEtapa, inicioAtencion, tiemposPorEstado, resumenTiempos, notificaciones,
+    estadosActivos: () => etapas.map(([estado]) => estado)
   };
 })();

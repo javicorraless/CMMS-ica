@@ -556,6 +556,13 @@ async function prepararTecnico() {
       ]));
     detalles.classList.add('contexto-ot');
     contenido.replaceChildren(identificacion, cobertura, detalles, descripcion);
+    const excepcionProveedor = workflow.ultimaExcepcionProveedor(ot);
+    if (excepcionProveedor) {
+      const aviso = elemento('div', undefined, 'alert alert-warning');
+      aviso.append(elemento('h3', 'El proveedor no cubre esta OT', 'h6'),
+        elemento('p', excepcionProveedor.motivo, 'mb-0 text-break'));
+      descripcion.before(aviso);
+    }
     const ultimoCambio = ot.historial.findLast(paso => ['devolver', 'enviarInforme', 'recepcionar'].includes(paso.accion));
     if (ultimoCambio?.accion === 'devolver' || (ultimoCambio?.accion === 'recepcionar' && ultimoCambio.conforme === false)) {
       const aviso = elemento('div', undefined, 'alert alert-warning');
