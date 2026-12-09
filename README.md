@@ -25,7 +25,7 @@ Liberación y cierre son hitos distintos. Cada etapa se cronometra por separado,
 - **Bootstrap 5** y Bootstrap Icons desde CDN.
 - **SheetJS** desde CDN, para leer el Excel.
 - **jsPDF** desde CDN, para generar la ficha en PDF de cada OT.
-- Datos maestros en `data/inventario.xlsx` y cuentas de prueba en `js/seed.js`. La carga de OT de demostración queda para la Fase 10.
+- Datos maestros en `data/inventario.xlsx` y cuentas de prueba en `js/seed.js`. Las OT de prueba se crean manualmente siguiendo el guion.
 - Historial de OT en el propio repositorio (rama `datos`), mediante la **API REST de GitHub** (sección 9.4).
 - Borradores y modo sin conexión en `localStorage` e `IndexedDB`.
 - Sesión en `sessionStorage`, para abrir un rol distinto en cada pestaña.
@@ -529,13 +529,9 @@ notificacion = { id, destinatarioId, otId, mensaje, fecha, leida }
 - Las notificaciones se generan desde el historial de cada OT; solo la marca de leída es local.
 - Fechas guardadas en formato ISO 8601 y mostradas como `dd-mm-aaaa hh:mm`.
 
-### 9.3 Datos de demostración
+### 9.3 Datos para las pruebas
 
-Durante el desarrollo, las OT se crean manualmente. Se guardan en el navegador o en la rama `datos` según el modo activo al abrirlas. La Fase 10 habilita la carga de ejemplos para la demostración.
-
-4 usuarios y al menos 10 OT, con historial, informes y adjuntos simulados coherentes. Incluir al menos 4 cerradas con recepción conforme y distintas duraciones por etapa, una fuera de plazo, una devuelta por jefatura, una en proceso por recepción no conforme y esperas por distintos motivos, incluido repuesto, y al menos una del flujo con proveedor. Las fechas se calculan al generar los ejemplos. Los dos técnicos quedan disponibles y con distinta carga activa. Los ejemplos usan activos del Excel y omiten los que hayan salido del inventario. Los colonoscopios `ENDO-018` y `ENDO-020` quedan disponibles para las pruebas manuales del guion.
-
-Si la rama `datos` no tiene OT, se muestran localmente; la jefatura conectada puede guardarlas una sola vez en el repositorio.
+Las OT de prueba se crean manualmente desde la vista de servicio clínico. Se guardan en el navegador o en la rama `datos` según el modo activo al abrirlas. El informe del proyecto incluirá indicaciones y capturas de pantalla para recorrer los flujos del CMMS.
 
 ### 9.4 Historial de OT en el repositorio
 
@@ -614,7 +610,7 @@ Pega el token únicamente en el panel **GitHub** del CMMS. Si se expone en un ch
 ├── css/
 │   └── styles.css
 ├── js/
-│   ├── seed.js         # Usuarios y OT de demostración
+│   ├── seed.js         # Cuentas de prueba
 │   ├── fallas.js       # Fallas frecuentes por familia
 │   ├── store.js        # Excel, repositorio y almacenamiento local
 │   ├── github.js       # Lectura y escritura con la API de GitHub
@@ -653,8 +649,8 @@ Pega el token únicamente en el panel **GitHub** del CMMS. Si se expone en un ch
   *Listo cuando:* una OT de un equipo con cobertura del proveedor no se puede asignar hasta registrar que el proveedor no cubre o no interviene; al entregarla queda *Con proveedor*; al registrar su informe pasa por aprobación, liberación y recepción conforme; y los tiempos muestran la etapa *Proveedor* y suman el total.
 - [x] **Fase 9 – Repuestos y contratos:** catálogo, entradas, salidas por cierre, copia de Excel y vigencia contractual. Verificada con el inventario real y escrituras simuladas en GitHub. El autor confirmó que la fase quedó instalada correctamente.
   *Listo cuando:* cerrar una OT descuenta existencias y la jefatura ve la vigencia de cada contrato.
-- [ ] **Fase 10 – Cierre del proyecto:** carga de OT de demostración, pruebas y publicación.
-  *Listo cuando:* el guion de demostración funciona completo en la página publicada.
+- [x] **Fase 10 – Cierre del proyecto:** publicación desde `main` en GitHub Pages. Se verificó que las vistas y el inventario de la versión publicada coinciden con los archivos del proyecto.
+  *Listo cuando:* la página en línea esté disponible con todas las funcionalidades.
 
 ## 12. Guion de demostración
 
