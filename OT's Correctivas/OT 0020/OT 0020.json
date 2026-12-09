@@ -8,7 +8,7 @@
   "comentario": "",
   "condicionUso": "Pendiente de evaluación",
   "prioridad": "Alta",
-  "estado": "En proceso",
+  "estado": "Por aprobar",
   "limiteInicio": "2026-12-09T05:20:15.912Z",
   "limiteCierre": "2026-12-10T03:20:15.912Z",
   "enGarantia": false,
@@ -41,11 +41,144 @@
       "motivoEspera": null,
       "comentario": "",
       "accion": "iniciar"
+    },
+    {
+      "fecha": "2026-12-09T03:29:07.405Z",
+      "usuarioId": "tecnico1",
+      "estadoAnterior": "En proceso",
+      "estadoNuevo": "Por aprobar",
+      "motivoEspera": null,
+      "comentario": "",
+      "accion": "enviarInforme"
     }
   ],
-  "informe": null,
+  "informe": {
+    "causa": "Alimentación eléctrica",
+    "diagnostico": "componente interno suelto",
+    "fechaInicio": "2026-12-09T03:22:14.000Z",
+    "fechaTermino": "2026-12-09T03:28:37.000Z",
+    "horasHombre": 0.5,
+    "veredicto": "Operativo",
+    "observaciones": "",
+    "detalleCausa": null,
+    "trabajos": [
+      {
+        "descripcion": "fueron soldados los componentes que estaban sueltos",
+        "ejecutadoPor": "tecnico1"
+      }
+    ],
+    "seguridadElectrica": {
+      "aplica": true,
+      "motivo": "",
+      "norma": "IEC 60601-1",
+      "clase": "Clase I",
+      "parteAplicada": "Tipo BF",
+      "cableDesmontable": true,
+      "inspeccion": {
+        "carcasa": "Cumple",
+        "cable": "Cumple",
+        "etiquetas": "Cumple",
+        "fusibles": "Cumple"
+      },
+      "mediciones": [
+        {
+          "parametro": "Impedancia del conductor de protección",
+          "condicion": "Desde la entrada de red del equipo",
+          "unidad": "Ω",
+          "limite": 0.1,
+          "medido": 0.08,
+          "cumple": true
+        },
+        {
+          "parametro": "Corriente de fuga a tierra",
+          "condicion": "Condición normal",
+          "unidad": "mA",
+          "limite": 5,
+          "medido": 3,
+          "cumple": true
+        },
+        {
+          "parametro": "Corriente de fuga a tierra",
+          "condicion": "Primer defecto",
+          "unidad": "mA",
+          "limite": 10,
+          "medido": 0.8,
+          "cumple": true
+        },
+        {
+          "parametro": "Corriente de contacto",
+          "condicion": "Condición normal",
+          "unidad": "mA",
+          "limite": 0.1,
+          "medido": 0.08,
+          "cumple": true
+        },
+        {
+          "parametro": "Corriente de contacto",
+          "condicion": "Primer defecto",
+          "unidad": "mA",
+          "limite": 0.5,
+          "medido": 0.2,
+          "cumple": true
+        },
+        {
+          "parametro": "Corriente de fuga del paciente",
+          "condicion": "Condición normal",
+          "unidad": "mA",
+          "limite": 0.1,
+          "medido": 0,
+          "cumple": true
+        },
+        {
+          "parametro": "Corriente de fuga del paciente",
+          "condicion": "Primer defecto",
+          "unidad": "mA",
+          "limite": 0.5,
+          "medido": 0.2,
+          "cumple": true
+        }
+      ],
+      "instrumentoId": "ab3707f7-00da-480e-9dca-c08e8ba37149",
+      "resultado": "Aprobada",
+      "observaciones": ""
+    },
+    "pruebasCatalogo": [
+      {
+        "familia": "Sistema de videoendoscopía",
+        "prueba": "Salida de señal de video y captura de imagen",
+        "material": "Monitor auxiliar y cables de video (SDI/DVI/HDMI)",
+        "valores": "Imagen estable sin interferencias, parpadeos ni pérdida de señal; guardado correcto en memoria",
+        "referencia": "Guía de inspección ECRI Institute; Manual de servicio fabricante",
+        "resultadoMedido": "Imagen estable sin interferencias, parpadeos ni pérdida de señal; guardado correcto en memoria",
+        "cumplimiento": "Equipo Cumple"
+      }
+    ],
+    "equipoVerificacion": [
+      {
+        "nombre": "Analizador de seguridad eléctrica 1",
+        "marca": "Fluke Biomedical",
+        "modelo": "ESA615",
+        "serie": "343654757",
+        "numeroCertificado": "66E535377",
+        "fechaCalibracion": "2023-06-09",
+        "vencimientoCalibracion": "2029-07-09",
+        "id": "ab3707f7-00da-480e-9dca-c08e8ba37149",
+        "adjuntoId": "79a446b8-5bce-4482-8306-4f4e7519a99b",
+        "nombreArchivo": "imagen_2026-12-09_002806435.png"
+      }
+    ],
+    "repuestos": [],
+    "costos": null
+  },
   "liberaciones": [],
   "recepciones": [],
   "fechaCierre": null,
-  "adjuntosRepositorio": []
+  "adjuntosRepositorio": [
+    {
+      "id": "79a446b8-5bce-4482-8306-4f4e7519a99b",
+      "nombreArchivo": "imagen_2026-12-09_002806435.png",
+      "tipo": "image/png",
+      "ruta": "adjuntos/79a446b8-5bce-4482-8306-4f4e7519a99b.png"
+    }
+  ]
 }
