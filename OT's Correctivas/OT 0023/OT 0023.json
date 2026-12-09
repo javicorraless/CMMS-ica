@@ -8,7 +8,7 @@
   "comentario": "",
   "condicionUso": "Pendiente de evaluación",
   "prioridad": "Alta",
-  "estado": "En proceso",
+  "estado": "Por aprobar",
   "limiteInicio": "2026-12-10T00:42:05.179Z",
   "limiteCierre": "2026-12-10T22:42:05.179Z",
   "enGarantia": false,
@@ -47,11 +47,131 @@
       "motivoEspera": null,
       "comentario": "",
       "accion": "iniciar"
+    },
+    {
+      "fecha": "2026-12-09T22:58:39.612Z",
+      "usuarioId": "tecnico1",
+      "estadoAnterior": "En proceso",
+      "estadoNuevo": "Por aprobar",
+      "motivoEspera": null,
+      "comentario": "",
+      "accion": "enviarInforme"
     }
   ],
-  "informe": null,
+  "informe": {
+    "causa": "Accesorio",
+    "diagnostico": "Accesorio Cable de video SDI desgastado",
+    "fechaInicio": "2026-12-09T22:43:19.000Z",
+    "fechaTermino": "2026-12-09T22:57:53.000Z",
+    "horasHombre": 0.5,
+    "veredicto": "Operativo",
+    "observaciones": "",
+    "detalleCausa": null,
+    "trabajos": [
+      {
+        "descripcion": "Reemplazo de cable de video SDI",
+        "ejecutadoPor": "tecnico1"
+      }
+    ],
+    "seguridadElectrica": {
+      "aplica": true,
+      "motivo": "",
+      "norma": "IEC 60601-1",
+      "clase": "Clase II",
+      "parteAplicada": "Tipo CF",
+      "cableDesmontable": null,
+      "inspeccion": {
+        "carcasa": "Cumple",
+        "cable": "Cumple",
+        "etiquetas": "No aplica",
+        "fusibles": "Cumple"
+      },
+      "mediciones": [
+        {
+          "parametro": "Corriente de contacto",
+          "condicion": "Condición normal",
+          "unidad": "mA",
+          "limite": 0.1,
+          "medido": 0.02,
+          "cumple": true
+        },
+        {
+          "parametro": "Corriente de contacto",
+          "condicion": "Primer defecto",
+          "unidad": "mA",
+          "limite": 0.5,
+          "medido": 0.2,
+          "cumple": true
+        },
+        {
+          "parametro": "Corriente de fuga del paciente",
+          "condicion": "Condición normal",
+          "unidad": "mA",
+          "limite": 0.01,
+          "medido": 0,
+          "cumple": true
+        },
+        {
+          "parametro": "Corriente de fuga del paciente",
+          "condicion": "Primer defecto",
+          "unidad": "mA",
+          "limite": 0.05,
+          "medido": 0.03,
+          "cumple": true
+        }
+      ],
+      "instrumentoId": "32bb15e5-e0b6-42f0-ac27-3d11dce507de",
+      "resultado": "Aprobada",
+      "observaciones": ""
+    },
+    "pruebasCatalogo": [
+      {
+        "familia": "Sistema de videoendoscopía",
+        "prueba": "Balance de blancos (White Balance) y fidelidad de color",
+        "material": "Carta de prueba de color (Color Chart) y endoscopio patrón",
+        "valores": "Ejecución sin errores; colores primarios nítidos sin dominantes cromáticas",
+        "referencia": "Manual de servicio fabricante (Olympus / Fujifilm / Pentax); IEC 60601-2-18",
+        "resultadoMedido": "Ejecución sin errores; colores primarios nítidos sin dominantes cromáticas",
+        "cumplimiento": "Equipo Cumple"
+      }
+    ],
+    "equipoVerificacion": [
+      {
+        "nombre": "Analizador de seguridad eléctrica 1",
+        "marca": "Fluke Biomedical",
+        "modelo": "ESA615",
+        "serie": "8830-2003",
+        "numeroCertificado": "66E535377",
+        "fechaCalibracion": "2024-10-09",
+        "vencimientoCalibracion": "2029-05-09",
+        "id": "32bb15e5-e0b6-42f0-ac27-3d11dce507de",
+        "adjuntoId": "303b22cd-80dc-4b39-ad0d-8905bec2d49a",
+        "nombreArchivo": "Certificado Analizador de SE.png"
+      }
+    ],
+    "repuestos": [
+      {
+        "codigo": "REP-001",
+        "nombre": "Cable de video SDI",
+        "cantidad": 1,
+        "costoUnitario": 40000,
+        "costo": 40000
+      }
+    ],
+    "costos": {
+      "repuestos": 40000,
+      "total": 40000
+    }
+  },
   "liberaciones": [],
   "recepciones": [],
   "fechaCierre": null,
-  "adjuntosRepositorio": []
+  "adjuntosRepositorio": [
+    {
+      "id": "303b22cd-80dc-4b39-ad0d-8905bec2d49a",
+      "nombreArchivo": "Certificado Analizador de SE.png",
+      "tipo": "image/png",
+      "ruta": "adjuntos/303b22cd-80dc-4b39-ad0d-8905bec2d49a.png"
+    }
+  ]
 }
