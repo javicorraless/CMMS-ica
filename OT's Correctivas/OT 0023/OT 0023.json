@@ -8,7 +8,7 @@
   "comentario": "",
   "condicionUso": "Pendiente de evaluación",
   "prioridad": "Alta",
-  "estado": "Asignada",
+  "estado": "En proceso",
   "limiteInicio": "2026-12-10T00:42:05.179Z",
   "limiteCierre": "2026-12-10T22:42:05.179Z",
   "enGarantia": false,
@@ -38,6 +38,15 @@
       "accion": "asignar",
       "responsableAnteriorId": null,
       "responsableId": "tecnico1"
+    },
+    {
+      "fecha": "2026-12-09T22:43:18.399Z",
+      "usuarioId": "tecnico1",
+      "estadoAnterior": "Asignada",
+      "estadoNuevo": "En proceso",
+      "motivoEspera": null,
+      "comentario": "",
+      "accion": "iniciar"
     }
   ],
   "informe": null,
