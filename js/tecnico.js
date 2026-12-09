@@ -247,6 +247,7 @@ function formularioSeguridad(guardada, leerInstrumentos, registroInstrumentos) {
 }
 
 const mensajeBorradorGuardado = 'Borrador guardado.';
+const mensajeInformeEnviado = 'Informe enviado a aprobación.';
 
 function formularioInforme(ot, catalogo, catalogoPruebas, tecnicos, guardar, borradorGuardado, cerrarDetalle) {
   const primerInicio = ot.historial.find(paso => paso.estadoNuevo === 'En proceso')?.fecha ?? ot.fechaApertura;
@@ -577,7 +578,7 @@ async function prepararTecnico() {
           longitud: ot.historial.length, fecha: ot.historial.at(-1)?.fecha, revisionInforme: ot.revisionInforme
         }, accion, datos);
         abrirDetalle(actualizada, accion === 'guardarBorrador' ? mensajeBorradorGuardado
-          : accion === 'enviarInforme' ? 'Informe enviado a aprobación.' : 'Estado actualizado.');
+          : accion === 'enviarInforme' ? mensajeInformeEnviado : 'Estado actualizado.');
         await actualizar().catch(mostrarError);
       } catch (error) {
         errorAccion.textContent = error.message;
@@ -618,7 +619,11 @@ async function prepararTecnico() {
     } else if (ot.informe) {
       const cerrarInforme = botonTecnico('Cerrar detalle', 'btn-outline-secondary align-self-start');
       cerrarInforme.addEventListener('click', () => cerrar.click());
-      contenido.append(resumenInforme(ot.informe, usuarios), cerrarInforme);
+      contenido.append(resumenInforme(ot.informe, usuarios));
+      if (mensaje === mensajeInformeEnviado) {
+        contenido.append(elemento('p', mensaje, 'small text-success mb-2'));
+      }
+      contenido.append(cerrarInforme);
     }
     if (!dialogo.open) dialogo.showModal();
   }

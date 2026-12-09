@@ -86,7 +86,9 @@ async function prepararJefatura() {
     if (vista !== destino) cambiarVista(destino);
     idDetalle = ot.id;
     renderizarDetalle();
-    detalle.querySelector('h2').focus();
+    const destinoDetalle = detalle.querySelector('[data-acciones-ot]') ?? detalle.querySelector('h2');
+    destinoDetalle?.focus({ preventScroll: true });
+    destinoDetalle?.scrollIntoView({ block: 'center' });
   }
 
   function accesoDetalle(ot) {
@@ -285,6 +287,10 @@ async function prepararJefatura() {
       ['Equipos del mismo nombre en el servicio', datosPanel.equipos.filter(item => item.servicio === equipo.servicio && item.nombre === equipo.nombre).length]
     ]);
     const acciones = elemento('div', undefined, 'd-flex flex-wrap gap-2 my-3');
+    acciones.dataset.accionesOt = '';
+    acciones.tabIndex = -1;
+    acciones.setAttribute('role', 'group');
+    acciones.setAttribute('aria-label', 'Acciones de la orden de trabajo');
     if (ot.estado === 'Cerrada') acciones.append(boton('Imprimir o guardar PDF', imprimirOT));
     if (ot.estado === 'Por recepcionar' && workflow.liberacionVigente(ot)) {
       acciones.append(boton('Recordar recepción', () => editarOT(ot, 'recordarRecepcion')));
@@ -307,13 +313,13 @@ async function prepararJefatura() {
       if (ot.estado === 'En espera') acciones.append(boton('Reanudar', () => editarOT(ot, 'reanudar')));
     }
     const activo = fichaActivo(equipo, ot, contrato);
-    const fichas = bloqueaAsignacion ? [
-      elemento('p', 'Este equipo está en garantía. Evaluar con proveedor', 'alert alert-warning'),
-      ...(!datos.contacto ? [ficha([
+    const garantiaAntesDeAsignar = bloqueaAsignacion && ot.estado === 'Abierta' && !ot.responsableId;
+    if (bloqueaAsignacion && !datos.contacto) {
+      contrato.append(ficha([
         ['Proveedor de compra', equipo.proveedor], ['Contacto del proveedor', 'Sin contacto registrado']
-      ])] : []),
-      contrato, activo
-    ] : [activo, contrato];
+      ]));
+    }
+    const fichas = bloqueaAsignacion ? [contrato, activo] : [activo, contrato];
     const informe = bloque('Informe técnico');
     informe.open = porAprobar;
     if (ot.informe) informe.append(seccionFallaReportada(ot));
@@ -335,7 +341,18 @@ async function prepararJefatura() {
       ]), imagen);
       return registro;
     });
-    detalle.replaceChildren(cabecera, fichaOT, acciones, ...fichas, historialOT(ot), informe);
+    detalle.replaceChildren(cabecera, fichaOT, ...fichas, historialOT(ot), informe);
+    if (garantiaAntesDeAsignar) {
+      const aviso = elemento('div', undefined, 'alert alert-warning');
+      aviso.append(elemento('p', 'Este equipo está en garantía. Evaluar con proveedor.', 'mb-1'),
+        boton('Ver proveedor y contacto en Contrato y SLA', () => {
+          contrato.open = true;
+          contrato.querySelector('summary').focus({ preventScroll: true });
+          contrato.scrollIntoView({ block: 'start' });
+        }, 'btn-link p-0 align-baseline'));
+      detalle.append(aviso);
+    }
+    if (acciones.childElementCount) detalle.append(acciones);
     const ultimaRecepcion = ot.recepciones?.at(-1);
     if (ultimaRecepcion?.conforme === false && workflow.estaActiva(ot) && !workflow.liberacionVigente(ot)) {
       const aviso = elemento('div', undefined, 'alert alert-warning');

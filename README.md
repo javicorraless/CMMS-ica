@@ -111,7 +111,7 @@ Además:
 - **Cancelar** y la **X** de la esquina superior derecha cierran la ventana de reporte sin crear una OT.
 - El servicio **no decide si el equipo puede seguir usándose**. Al enviar, ve **"No usar: pendiente de evaluación"**.
 - Si el equipo ya tiene una OT activa, se muestra su estado y no se permite duplicarla.
-- Pestaña **"Mis solicitudes"** con búsqueda por folio, equipo o falla, y filtros combinables por estado de la OT, equipo, marca y fecha de solicitud. Cada solicitud muestra su fecha de apertura, plazo e historial resumido.
+- Pestaña **"Mis solicitudes"** con búsqueda por folio, equipo o falla, y filtros combinables por estado de la OT, equipo, marca y fecha de solicitud. El filtro de estado muestra todas las etapas del flujo, aunque alguna no tenga solicitudes. **Abierta (solicitud registrada)** corresponde al estado inicial. Cada solicitud muestra su fecha de apertura, plazo e historial resumido.
 - Pestaña **"Por recepcionar"**, con contador, para dar la recepción conforme (sección 7.3).
 - Campana de **notificaciones** con contador de no leídas.
 - Botón **"Actualizar"** en las tres vistas para traer los cambios del repositorio.

@@ -328,6 +328,7 @@ function tarjeta(equipo, ordenes, rol, reportar) {
     elemento('p', aviso, aviso.startsWith('Disponible') ? 'uso disponible' : 'uso restringido text-break')
   );
   for (const orden of ordenes) {
+    if (rol === 'servicio' && orden.estado === 'Cerrada') continue;
     const texto = rol === 'servicio' ? orden.estado : `${orden.folio} · ${orden.estado}`;
     cuerpo.append(elemento('p', texto, 'mb-1 fw-semibold'));
   }

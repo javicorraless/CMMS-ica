@@ -99,7 +99,14 @@ function prepararServicio(equipos, actualizar) {
       document.querySelector(`#vista-${nombre}`).hidden = nombre !== vista;
     }
   }
-  for (const [nombre, boton] of Object.entries(pestanas)) boton.addEventListener('click', () => cambiarVista(nombre));
+  for (const [nombre, boton] of Object.entries(pestanas)) {
+    boton.addEventListener('click', () => {
+      cambiarVista(nombre);
+      if (nombre === 'solicitudes' && store.estadoRepositorio().disponible) {
+        store.actualizarRepositorio().then(actualizar).catch(mostrarError);
+      }
+    });
+  }
 
   const porId = new Map(equipos.map(equipo => [equipo.idActivo, equipo]));
   const tarjetasSolicitud = new Map();
@@ -133,13 +140,13 @@ function prepararServicio(equipos, actualizar) {
     const solicitudes = ordenes.filter(ot => ot.solicitanteId === usuario.id && porId.has(ot.idActivo));
     tarjetasSolicitud.clear();
     filtros.hidden = !solicitudes.length;
-    llenarFiltro(filtros, 'estado', solicitudes.map(ot => ot.estado));
     llenarFiltro(filtros, 'equipo', solicitudes.map(ot => porId.get(ot.idActivo).nombre));
     llenarFiltro(filtros, 'marca', solicitudes.map(ot => porId.get(ot.idActivo).marca));
     document.querySelector('#solicitudes').replaceChildren(...solicitudes.map(ot => {
       const equipo = porId.get(ot.idActivo);
       const tarjeta = elemento('article', undefined, 'card card-body');
-      const titulo = elemento('h3', `${ot.folio} · ${ot.estado}`, 'h5');
+      const estado = ot.estado === 'Abierta' ? 'Abierta (solicitud registrada)' : ot.estado;
+      const titulo = elemento('h3', `${ot.folio} · ${estado}`, 'h5');
       titulo.tabIndex = -1;
       const detalle = elemento('details', undefined, 'mt-2');
       const historial = elemento('ol', undefined, 'mt-2 mb-0 ps-3');

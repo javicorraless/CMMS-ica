@@ -81,7 +81,17 @@
           placeholder="Folio, equipo, marca, modelo, serie o falla">
         <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-2">
           <label class="form-label">Estado de la OT
-            <select name="estado" class="form-select"><option value="">Todos los estados</option></select>
+            <select name="estado" class="form-select">
+              <option value="">Todos los estados</option>
+              <option value="Abierta">Abierta (solicitud registrada)</option>
+              <option value="Asignada">Asignada</option>
+              <option value="En proceso">En proceso</option>
+              <option value="En espera">En espera</option>
+              <option value="Por aprobar">Por aprobar</option>
+              <option value="Por recepcionar">Por recepcionar</option>
+              <option value="Cerrada">Cerrada</option>
+              <option value="Anulada">Anulada</option>
+            </select>
           </label>
           <label class="form-label">Equipo
             <select name="equipo" class="form-select"><option value="">Todos los equipos</option></select>
