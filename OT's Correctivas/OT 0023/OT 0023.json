@@ -8,11 +8,11 @@
   "comentario": "",
   "condicionUso": "Pendiente de evaluación",
   "prioridad": "Alta",
-  "estado": "Abierta",
+  "estado": "Asignada",
   "limiteInicio": "2026-12-10T00:42:05.179Z",
   "limiteCierre": "2026-12-10T22:42:05.179Z",
   "enGarantia": false,
-  "responsableId": null,
+  "responsableId": "tecnico1",
   "coberturaProveedor": {
     "garantia": false,
     "contrato": false
@@ -27,6 +27,17 @@
       "estadoNuevo": "Abierta",
       "motivoEspera": null,
       "comentario": ""
+    },
+    {
+      "fecha": "2026-12-09T22:42:43.673Z",
+      "usuarioId": "jefe",
+      "estadoAnterior": "Abierta",
+      "estadoNuevo": "Asignada",
+      "motivoEspera": null,
+      "comentario": "",
+      "accion": "asignar",
+      "responsableAnteriorId": null,
+      "responsableId": "tecnico1"
     }
   ],
   "informe": null,
