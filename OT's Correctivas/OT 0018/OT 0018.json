@@ -1,0 +1,31 @@
+{
+  "id": "171d9d4c-f5e8-4613-a33f-706340e6e852",
+  "folio": "OT 0018",
+  "idActivo": "ENDO-052",
+  "solicitanteId": "endoscopia",
+  "fechaApertura": "2026-12-09T03:12:07.461Z",
+  "falla": "No suena la alarma",
+  "comentario": "",
+  "condicionUso": "Pendiente de evaluación",
+  "prioridad": "Alta",
+  "estado": "Abierta",
+  "limiteInicio": "2026-12-09T05:12:07.461Z",
+  "limiteCierre": "2026-12-10T03:12:07.461Z",
+  "enGarantia": true,
+  "responsableId": null,
+  "historial": [
+    {
+      "fecha": "2026-12-09T03:12:07.461Z",
+      "usuarioId": "endoscopia",
+      "estadoAnterior": null,
+      "estadoNuevo": "Abierta",
+      "motivoEspera": null,
+      "comentario": ""
+    }
+  ],
+  "informe": null,
+  "liberaciones": [],
+  "recepciones": [],
+  "fechaCierre": null,
+  "adjuntosRepositorio": []
+}
