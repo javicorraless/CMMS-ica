@@ -415,6 +415,65 @@ function prepararNotificaciones(actualizar, obtenerDestino) {
   };
 }
 
+function prepararConexionRepositorio(actualizarVista) {
+  const panel = elemento('details', undefined, 'card card-body mb-3');
+  const resumen = elemento('summary', 'GitHub', 'fw-semibold');
+  const estado = elemento('p', undefined, 'small mb-2 mt-2');
+  estado.setAttribute('role', 'status');
+  const formulario = elemento('form', undefined, 'mb-2');
+  const etiqueta = elemento('label', 'Clave de GitHub', 'form-label d-block');
+  const clave = elemento('input', undefined, 'form-control buscador mt-1');
+  clave.type = 'password';
+  clave.autocomplete = 'off';
+  clave.required = true;
+  etiqueta.append(clave);
+  const conectar = elemento('button', 'Conectar con GitHub', 'btn btn-primary btn-sm');
+  conectar.type = 'submit';
+  formulario.append(etiqueta, conectar);
+  const botonActualizar = elemento('button', 'Actualizar GitHub', 'btn btn-outline-primary btn-sm mb-2');
+  const desconectar = elemento('button', 'Desconectar', 'btn btn-outline-secondary btn-sm mb-2 ms-2');
+  botonActualizar.type = desconectar.type = 'button';
+  const acciones = elemento('div');
+  acciones.append(botonActualizar, desconectar);
+  panel.append(resumen, estado, formulario, acciones);
+  const principal = document.querySelector('main');
+  principal.querySelector('h1').after(panel);
+
+  function mostrar(error) {
+    const conexion = store.estadoRepositorio();
+    resumen.textContent = conexion.conectado ? 'GitHub · Conectado' : conexion.disponible
+      ? 'GitHub · Solo lectura' : 'GitHub · Modo local';
+    formulario.hidden = conexion.conectado;
+    desconectar.classList.toggle('d-none', !conexion.conectado);
+    estado.textContent = error ?? (conexion.aviso || (conexion.conectado
+      ? 'Las OT nuevas se guardan en GitHub. Las OT locales existentes siguen en este navegador.'
+      : 'Puedes consultar la rama datos y crear OT de prueba locales. Usa datos y firmas simulados en el repositorio académico.'));
+  }
+
+  async function ejecutar(operacion) {
+    conectar.disabled = botonActualizar.disabled = desconectar.disabled = true;
+    estado.textContent = 'Consultando GitHub…';
+    try {
+      await operacion();
+      await actualizarVista();
+      mostrar();
+    } catch (error) {
+      mostrar(error.message);
+    } finally {
+      conectar.disabled = botonActualizar.disabled = desconectar.disabled = false;
+    }
+  }
+  formulario.addEventListener('submit', evento => {
+    evento.preventDefault();
+    const token = clave.value.trim();
+    clave.value = '';
+    if (token) ejecutar(() => store.conectarRepositorio(token));
+  });
+  botonActualizar.addEventListener('click', () => ejecutar(() => store.actualizarRepositorio()));
+  desconectar.addEventListener('click', () => ejecutar(() => store.desconectarRepositorio()));
+  mostrar();
+}
+
 async function prepararVista() {
   const usuario = await exigirRol(document.body.dataset.rol);
   if (!usuario) return;
@@ -455,6 +514,7 @@ async function prepararVista() {
   }
 
   await actualizar();
+  prepararConexionRepositorio(actualizar);
   filtros.querySelector('fieldset').disabled = false;
   buscar.addEventListener('input', renderizar);
   filtros.addEventListener('change', renderizar);

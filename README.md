@@ -45,9 +45,9 @@ La página lee el Excel y no lo modifica. Para escribir en la rama `datos` hay q
 | Modo | Requisito | Qué permite |
 |---|---|---|
 | **Conectado** | Clave ingresada en la página | Leer y guardar en el repositorio; los demás navegadores ven los cambios al actualizar |
-| **Consulta y demostración** | Ninguno | Ver el historial del repositorio y probar la página; sus cambios quedan solo en ese navegador |
+| **Solo lectura y prueba local** | Ninguno | Consultar las OT públicas de la rama `datos` y crear OT locales de prueba en ese navegador |
 
-La pantalla indica siempre el modo activo. **"Restablecer datos locales"** borra las OT creadas manualmente y reinicia las preferencias locales del navegador.
+El panel **GitHub** de cada vista indica el modo activo y ofrece **Actualizar GitHub**. Las OT ya creadas en modo local se conservan en el navegador. Para comprobar la sincronización, crea una OT nueva después de conectar. **"Restablecer datos locales"** actúa sobre el almacenamiento de ese navegador.
 
 ## 3. Roles y usuarios de prueba
 
@@ -503,7 +503,7 @@ notificacion = { id, destinatarioId, otId, mensaje, fecha, leida }
 
 ### 9.3 Datos de demostración
 
-Durante el desarrollo, las OT se crean manualmente. Por ahora se guardan en el navegador que las creó. La Fase 10 habilita la carga de ejemplos para la demostración.
+Durante el desarrollo, las OT se crean manualmente. Se guardan en el navegador o en la rama `datos` según el modo activo al abrirlas. La Fase 10 habilita la carga de ejemplos para la demostración.
 
 4 usuarios y al menos 10 OT, con historial, informes y adjuntos simulados coherentes. Incluir al menos 4 cerradas con recepción conforme y distintas duraciones por etapa, una fuera de plazo, una devuelta por jefatura, una en proceso por recepción no conforme y esperas por distintos motivos, incluido repuesto. Las fechas se calculan al generar los ejemplos. Los dos técnicos quedan disponibles y con distinta carga activa. Los ejemplos usan activos del Excel y omiten los que hayan salido del inventario. Los colonoscopios `ENDO-018` y `ENDO-020` quedan disponibles para las pruebas manuales del guion.
 
@@ -560,9 +560,9 @@ config/
 
 **Clave de acceso**
 - Token personal de GitHub de tipo *fine-grained*, limitado a este repositorio, con permiso **Contents: Read and write** y vencimiento corto.
-- Se ingresa en la página y queda solo en ese navegador, con un botón **"Desconectar"**.
+- Se ingresa en el panel **GitHub** y se guarda en la sesión de esa pestaña, con un botón **"Desconectar"**. Puedes cambiar de rol en la misma pestaña durante la prueba.
 - **Nunca se escribe en el código ni en un archivo del repositorio.** GitHub revoca los tokens que se publican.
-- Quien tenga la clave puede modificar todo el repositorio: compartirla solo en privado y eliminarla después de la evaluación.
+- Usa solo datos, certificados y firmas simulados en la rama pública del proyecto. Quien tenga la clave puede modificar todo el repositorio.
 
 ## 10. Estructura del repositorio
 
@@ -581,6 +581,7 @@ config/
 │   ├── fallas.js       # Fallas frecuentes por familia
 │   ├── store.js        # Excel, repositorio y almacenamiento local
 │   ├── github.js       # Lectura y escritura con la API de GitHub
+│   ├── ficha-pdf.js    # Generación de la ficha de OT para GitHub
 │   ├── auth.js         # Sesión y control de rol
 │   ├── workflow.js     # Estados, plazos, liberación, cierre y notificaciones
 │   ├── informe.js      # Campos y validaciones del informe técnico
@@ -609,7 +610,7 @@ config/
   *Listo cuando:* jefatura confirma la declaración y firma, el sistema vuelve a validar el informe y la OT queda *Por recepcionar*.
 - [x] **Fase 6 – Recepción conforme y cierre:** vista "Por recepcionar", conforme o no conforme, cierre y tiempos por etapa en el detalle. El autor verificó ambos recorridos y confirmó que la recepción conforme deja la OT **Cerrada**.
   *Listo cuando:* la OT solo se cierra con recepción conforme, un no conforme la devuelve y las seis etapas suman el tiempo total.
-- [ ] **Fase 7 – Historial en el repositorio:** conexión con clave, archivos por OT y traslado a `OT's cerradas`.
+- [x] **Fase 7 – Historial en el repositorio:** conexión con clave, archivos por OT y traslado a `OT's cerradas`. Implementada y verificada con la API simulada. Pendiente de prueba con la rama real por el autor.
   *Listo cuando:* una OT creada en un navegador se ve en otro, su ficha cambia en cada etapa y al cerrarse cambia de carpeta.
 - [ ] **Fase 8 – Repuestos y contratos.**
   *Listo cuando:* cerrar una OT descuenta existencias y la jefatura ve la vigencia de cada contrato.
@@ -650,6 +651,14 @@ config/
 2. Ingresa nombre y cargo, selecciona **No conforme** y prueba primero sin motivo. Completa el motivo y confirma. La OT vuelve a **En proceso**. Como `jefe`, verifica el aviso de devolución con fecha, hora y motivo. Como técnico, confirma que puedes ver el motivo, corregir y reenviar el informe. Como jefatura, vuelve a firmar y liberar.
 3. Como `endoscopia`, selecciona **Conforme**. Comprueba que se exige la firma y luego confirma con la firma dibujada. La OT queda **Cerrada** y desaparece de **Por recepcionar**. Si el veredicto es operativo, el equipo queda **Disponible para uso clínico**.
 4. Como `jefe`, abre la OT desde **Historial**. Revisa las seis etapas, el total desde apertura hasta cierre y el registro de las dos liberaciones y recepciones. Usa **Imprimir o guardar PDF** para revisar ambas firmas y los tiempos.
+
+### Prueba local de la Fase 7
+
+1. En GitHub, confirma que existe la rama `datos` del repositorio `javicorraless/CMMS-ica`. Prepara una clave *fine-grained* con acceso a ese repositorio y permiso **Contents: Read and write**.
+2. En el sitio local, ingresa como `endoscopia`. Abre el panel **GitHub**, pega la clave en **Conectar con GitHub** y crea una OT de prueba nueva sobre un equipo sin garantía vigente y sin otra OT activa en la rama.
+3. En GitHub, abre la rama `datos` y revisa la carpeta `OT's Correctivas/<folio>`. Comprueba que el JSON y el PDF se agreguen en un solo commit.
+4. En un segundo navegador o perfil, ingresa como `jefe` sin conectar una clave. Pulsa **Actualizar GitHub** y comprueba que el folio aparezca. Usa el primer navegador conectado para completar las etapas, cambiando de rol en la misma pestaña.
+5. Envía un informe con un certificado de prueba, libera con firma y registra recepción conforme. Comprueba en GitHub que la OT, el JSON, el PDF y sus adjuntos estén en `OT's cerradas/<folio>` y que la carpeta haya salido de `OT's Correctivas` en el mismo commit de cierre. En el segundo navegador, actualiza y busca la OT en **Historial**.
 
 ### Prueba de contrato vencido
 

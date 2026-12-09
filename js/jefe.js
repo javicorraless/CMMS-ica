@@ -589,6 +589,7 @@ async function prepararJefatura() {
     }
   });
   await actualizar();
+  prepararConexionRepositorio(actualizar);
   document.querySelector('#filas-plazos').replaceChildren(...plazosPrioridad.map(({ prioridad, horasInicio, horasCierre }) => {
     const fila = elemento('tr');
     const nombre = elemento('th', prioridad);

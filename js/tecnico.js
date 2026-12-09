@@ -637,6 +637,7 @@ async function prepararTecnico() {
   });
   buscar.addEventListener('input', renderizar);
   await actualizar();
+  prepararConexionRepositorio(actualizar);
   buscar.disabled = false;
   store.alCambiarDatos(() => actualizar().catch(mostrarError));
 }

@@ -194,6 +194,123 @@ const store = (() => {
     sessionStorage.removeItem(claveSesion);
   }
 
+  const claveConexion = 'cmms:github';
+  const claveRevisionRemota = 'cmms:revision-github';
+  let repositorio;
+  let primeraConsulta;
+  let avisoRepositorio = '';
+
+  function estadoRepositorio() {
+    return { conectado: Boolean(sessionStorage.getItem(claveConexion)), aviso: avisoRepositorio, disponible: Boolean(repositorio) };
+  }
+
+  async function actualizarRepositorio(clave = sessionStorage.getItem(claveConexion)) {
+    try {
+      const anterior = repositorio;
+      const actualizado = await github.leer(clave, anterior);
+      if (repositorio === anterior) repositorio = actualizado;
+      avisoRepositorio = '';
+    } catch (error) {
+      avisoRepositorio = error.message;
+      throw error;
+    }
+  }
+
+  async function conectarRepositorio(clave) {
+    await actualizarRepositorio(clave);
+    sessionStorage.setItem(claveConexion, clave);
+  }
+
+  async function desconectarRepositorio() {
+    sessionStorage.removeItem(claveConexion);
+    repositorio = undefined;
+    await actualizarRepositorio(null).catch(() => {});
+  }
+
+  async function consultarRepositorio() {
+    primeraConsulta ??= actualizarRepositorio().catch(() => {});
+    await primeraConsulta;
+  }
+
+  function ordenesRepositorio(estado = repositorio) {
+    return [...(estado?.documentos ?? [])].filter(([ruta]) => ruta !== 'config/tecnicos.json')
+      .map(([, archivo]) => archivo.datos);
+  }
+
+  async function escribirRepositorio(preparar) {
+    const resultado = await github.escribir(sessionStorage.getItem(claveConexion), repositorio, preparar);
+    repositorio = resultado.estado;
+    try { localStorage.setItem(claveRevisionRemota, repositorio.cabeza); } catch { /* GitHub ya confirmó la etapa. */ }
+    return resultado.valor;
+  }
+
+  function carpetaOT(ot) {
+    return `${workflow.estaActiva(ot) ? "OT's Correctivas" : "OT's cerradas"}/${ot.folio}`;
+  }
+
+  function referenciaAdjunto(ot, id, estado = repositorio) {
+    const metadata = (ot.adjuntosRepositorio ?? []).find(item => item.id === id);
+    const extension = metadata?.ruta?.match(/^adjuntos\/[\w-]+\.(pdf|png|jpg)$/)?.[1];
+    if (!extension) return null;
+    const sha = estado?.entradas.get(`${carpetaOT(ot)}/${metadata.ruta}`);
+    const tipo = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg' }[extension];
+    return sha ? { ...metadata, tipo, sha, otId: ot.id } : null;
+  }
+
+  function borradorVigente(ot, demo) {
+    const ultimoEnvio = ot.historial.findLast(paso => ['enviarInforme', 'devolver', 'recepcionar'].includes(paso.accion));
+    const local = demo.borradoresRepositorio?.[ot.id];
+    if (local && local.base === ultimoEnvio?.fecha && local.responsableId === ot.responsableId) {
+      return { ...ot, borradorInforme: local.informe, revisionInforme: local.revision };
+    }
+    return ['En proceso', 'En espera'].includes(ot.estado) && ot.informe
+      ? { ...ot, borradorInforme: ot.informe } : ot;
+  }
+
+  async function cambiosOT(estado, ot, original, archivos, inventario) {
+    const carpeta = carpetaOT(ot);
+    const anterior = original && carpetaOT(original);
+    const cambios = new Map();
+    if (anterior && anterior !== carpeta) {
+      for (const [ruta, sha] of estado.entradas) {
+        if (!ruta.startsWith(anterior + '/')) continue;
+        cambios.set(ruta, { ruta, sha: null });
+        if (![`${anterior}/${ot.folio}.json`, `${anterior}/${ot.folio}.pdf`].includes(ruta)) {
+          const destino = carpeta + ruta.slice(anterior.length);
+          cambios.set(destino, { ruta: destino, sha });
+        }
+      }
+    }
+    const adjuntos = [...(original?.adjuntosRepositorio ?? [])];
+    for (const adjunto of archivos) {
+      const tipo = adjunto.archivo.type;
+      const extension = { 'image/jpeg': 'jpg', 'image/png': 'png', 'application/pdf': 'pdf' }[tipo];
+      const relativa = `adjuntos/${adjunto.id}.${extension}`;
+      const ruta = `${carpeta}/${relativa}`;
+      adjuntos.push({ id: adjunto.id, nombreArchivo: adjunto.nombreArchivo, tipo, ruta: relativa });
+      cambios.set(ruta, { ruta, datosArchivo: new Uint8Array(await adjunto.archivo.arrayBuffer()) });
+    }
+    for (const [nombre, registros] of [['liberacion', ot.liberaciones], ['recepcion', ot.recepciones]]) {
+      for (const [indice, registro] of (registros ?? []).entries()) {
+        const ruta = `${carpeta}/adjuntos/${nombre}-${indice + 1}.png`;
+        if (registro.imagen && !cambios.has(ruta) && !estado.entradas.has(ruta)) {
+          const datosArchivo = Uint8Array.from(atob(registro.imagen.split(',')[1]), caracter => caracter.charCodeAt(0));
+          cambios.set(ruta, { ruta, datosArchivo });
+        }
+      }
+    }
+    const { borradorInforme, revisionInforme, ...publicada } = ot;
+    publicada.adjuntosRepositorio = adjuntos;
+    const json = `${carpeta}/${ot.folio}.json`;
+    const pdf = `${carpeta}/${ot.folio}.pdf`;
+    cambios.set(json, { ruta: json, datosArchivo: JSON.stringify(publicada, null, 2) + '\n' });
+    cambios.set(pdf, { ruta: pdf, datosArchivo: generarFichaPDF(publicada, inventario, ordenesRepositorio(estado),
+      await listarUsuarios(), adjunto => github.enlace(`${carpeta}/${adjunto.ruta}`)) });
+    const paso = ot.historial.at(-1);
+    const mensaje = paso.estadoAnterior !== paso.estadoNuevo ? paso.estadoNuevo : paso.accion;
+    return { cambios: [...cambios.values()], mensaje: `${ot.folio}: ${mensaje}`, valor: ot };
+  }
+
   function leerDemo() {
     const base = localStorage.getItem(claveDemo);
     if (!base) return { ordenes: [], siguienteFolio: 1, notificacionesLeidas: {} };
@@ -224,9 +341,11 @@ const store = (() => {
 
   async function obtenerDemo() {
     const { equipos } = await obtenerInventario();
+    await consultarRepositorio();
     const usuario = await obtenerSesion();
     const demo = leerDemo();
-    const ordenes = filtrarInventario(demo, equipos).map(({ borradorInforme, ...ot }) => {
+    const remotas = ordenesRepositorio().map(ot => borradorVigente(ot, demo));
+    const ordenes = filtrarInventario({ ordenes: [...remotas, ...demo.ordenes] }, equipos).map(({ borradorInforme, ...ot }) => {
       if (usuario?.rol === 'servicio') return {
         ...ot, informe: ot.informe && {
           veredicto: ot.informe.veredicto,
@@ -239,7 +358,8 @@ const store = (() => {
       };
       return usuario?.rol === 'tecnico' && usuario.id === ot.responsableId ? { ...ot, borradorInforme } : ot;
     });
-    return { ...demo, ordenes };
+    const configuracion = repositorio?.documentos.get('config/tecnicos.json')?.datos;
+    return { ...demo, ordenes, disponibilidadTecnicos: { ...demo.disponibilidadTecnicos, ...configuracion } };
   }
 
   async function restablecerDemo() {
@@ -254,16 +374,26 @@ const store = (() => {
   }
 
   async function abrirOT({ idActivo, falla, comentario }) {
-    const { equipos } = await obtenerInventario();
+    const inventario = await obtenerInventario();
+    const { equipos } = inventario;
     const equipo = equipos.find(item => item.idActivo === idActivo);
     return escribirEnSerie(async () => {
       const usuario = await obtenerSesion();
       const demo = leerDemo();
+      await consultarRepositorio();
+      if (estadoRepositorio().conectado) return escribirRepositorio(estado => {
+        const remotas = ordenesRepositorio(estado);
+        const numero = remotas.reduce((siguiente, ot) => Math.max(siguiente, Number(ot.folio.slice(3)) + 1), demo.siguienteFolio);
+        const ot = workflow.abrir({ equipo, usuario, ordenes: remotas, numero, falla, comentario });
+        return cambiosOT(estado, ot, null, [], inventario);
+      });
+      const remotas = ordenesRepositorio();
+      const numero = remotas.reduce((siguiente, ot) => Math.max(siguiente, Number(ot.folio.slice(3)) + 1), demo.siguienteFolio);
       const ot = workflow.abrir({
-        equipo, usuario, ordenes: filtrarInventario(demo, equipos), numero: demo.siguienteFolio, falla, comentario
+        equipo, usuario, ordenes: filtrarInventario(demo, equipos), numero, falla, comentario
       });
       demo.ordenes.push(ot);
-      demo.siguienteFolio++;
+      demo.siguienteFolio = numero + 1;
       guardarDemo(demo);
       return ot;
     });
@@ -283,9 +413,10 @@ const store = (() => {
     return { ...inventario, demo, tecnicos: listarTecnicos(demo), usuarios: await listarUsuarios() };
   }
 
-  async function verificarCertificados(ot) {
+  async function verificarCertificados(ot, estado) {
     const ids = new Set((ot.informe?.equipoVerificacion ?? []).map(item => item.adjuntoId).filter(Boolean));
     const verificados = await Promise.all([...ids].map(async id => {
+      if (estado && referenciaAdjunto(ot, id, estado)) return id;
       const adjunto = await transaccionAdjuntos('readonly', tabla => tabla.get(id)).catch(() => null);
       return adjunto?.otId === ot.id && adjunto.archivo?.size > 0 ? id : null;
     }));
@@ -323,74 +454,107 @@ const store = (() => {
   }
 
   async function actualizarOT(id, historialVisto, accion, datos) {
-    const { equipos, repuestos } = await obtenerInventario();
+    const inventario = await obtenerInventario();
+    const { equipos, repuestos } = inventario;
     return escribirEnSerie(async () => {
+      await consultarRepositorio();
       const usuario = await obtenerSesion();
       const demo = leerDemo();
-      const indice = demo.ordenes.findIndex(orden => orden.id === id);
-      const ot = demo.ordenes[indice];
-      const equipo = ot && equipos.find(item => item.idActivo === ot.idActivo);
-      if (!equipo || !esOTManual(ot)) throw new Error('No se encontró la OT.');
-      const ultimoPaso = ot.historial.at(-1);
-      if (historialVisto.longitud !== ot.historial.length || historialVisto.fecha !== ultimoPaso?.fecha) {
-        throw new Error('La OT cambió en otra pestaña. Cierra el formulario y revisa el detalle antes de guardar.');
+      const local = demo.ordenes.find(orden => orden.id === id);
+      if (local) return aplicar(local, datos);
+      if (!ordenesRepositorio().some(ot => ot.id === id)) throw new Error('No se encontró la OT.');
+      if (accion === 'guardarBorrador') {
+        return aplicar(borradorVigente(ordenesRepositorio().find(ot => ot.id === id), demo), datos, repositorio);
       }
-      const guardaInforme = ['guardarBorrador', 'enviarInforme'].includes(accion);
-      const repuestosCompatibles = () =>
-        repuestos.filter(item => item.compatibilidad.split(';').some(modelo => modelo.trim() === equipo.modelo));
-      let archivos = [];
-      if (accion === 'liberar' && usuario?.rol === 'jefe' && ot.estado === 'Por aprobar') {
-        datos = {
-          aceptaDeclaracion: datos.aceptaDeclaracion, imagen: datos.imagen,
-          repuestos: repuestosCompatibles(),
-          adjuntosVerificados: await verificarCertificados(ot),
-          firmaValida: await verificarFirma(datos.imagen)
-        };
-      }
-      if (accion === 'recepcionar' && usuario?.rol === 'servicio' && usuario.id === ot.solicitanteId &&
-          equipo.servicio === usuario.servicio && ot.estado === 'Por recepcionar') {
-        datos = { ...datos, firmaValida: datos.conforme === true && await verificarFirma(datos.imagen) };
-      }
-      if (guardaInforme) {
-        workflow.validarTecnico(ot, usuario);
-        if (!['En proceso', 'En espera'].includes(ot.estado)) throw new Error('El informe ya no se puede editar.');
-        if ((historialVisto.revisionInforme ?? null) !== (ot.revisionInforme ?? null)) {
-          throw new Error('El borrador cambió en otra pestaña. Vuelve a abrir la OT antes de guardar.');
+      return escribirRepositorio(estado => {
+        const remoto = ordenesRepositorio(estado).find(ot => ot.id === id);
+        if (!remoto) throw new Error('La OT ya no está disponible en el repositorio.');
+        return aplicar(borradorVigente(remoto, demo), datos, estado);
+      });
+
+      async function aplicar(ot, datos, estado) {
+        const equipo = ot && equipos.find(item => item.idActivo === ot.idActivo);
+        if (!equipo || !esOTManual(ot)) throw new Error('No se encontró la OT.');
+        const ultimoPaso = ot.historial.at(-1);
+        if (historialVisto.longitud !== ot.historial.length || historialVisto.fecha !== ultimoPaso?.fecha) {
+          throw new Error('La OT cambió en otra pestaña. Cierra el formulario y revisa el detalle antes de guardar.');
         }
-        const preparado = await prepararInforme(ot, datos.informe, datos.archivos);
-        archivos = preparado.archivos;
-        const catalogoPruebas = await listarPruebas(equipo.familia);
-        const seleccion = (preparado.informe.pruebasCatalogo ?? []).filter(item => item.prueba);
-        const pruebasCatalogo = seleccion.map(({ prueba: nombre, resultadoMedido, cumplimiento }) => {
-          const prueba = catalogoPruebas.find(item => item.prueba === nombre)
-            ?? ot.borradorInforme?.pruebasCatalogo?.find(item => item.prueba === nombre);
-          if (!prueba) throw new Error('Selecciona una prueba del catálogo del equipo.');
-          return { ...prueba, resultadoMedido: resultadoMedido?.trim() ?? '', cumplimiento };
-        });
-        datos = {
-          informe: { ...preparado.informe, pruebasCatalogo },
-          repuestos: repuestosCompatibles()
-        };
+        const guardaInforme = ['guardarBorrador', 'enviarInforme'].includes(accion);
+        const repuestosCompatibles = () =>
+          repuestos.filter(item => item.compatibilidad.split(';').some(modelo => modelo.trim() === equipo.modelo));
+        let archivos = [];
+        if (accion === 'liberar' && usuario?.rol === 'jefe' && ot.estado === 'Por aprobar') {
+          datos = {
+            aceptaDeclaracion: datos.aceptaDeclaracion, imagen: datos.imagen,
+            repuestos: repuestosCompatibles(),
+            adjuntosVerificados: await verificarCertificados(ot, estado),
+            firmaValida: await verificarFirma(datos.imagen)
+          };
+        }
+        if (accion === 'recepcionar' && usuario?.rol === 'servicio' && usuario.id === ot.solicitanteId &&
+            equipo.servicio === usuario.servicio && ot.estado === 'Por recepcionar') {
+          datos = { ...datos, firmaValida: datos.conforme === true && await verificarFirma(datos.imagen) };
+        }
+        if (guardaInforme) {
+          workflow.validarTecnico(ot, usuario);
+          if (!['En proceso', 'En espera'].includes(ot.estado)) throw new Error('El informe ya no se puede editar.');
+          if ((historialVisto.revisionInforme ?? null) !== (ot.revisionInforme ?? null)) {
+            throw new Error('El borrador cambió en otra pestaña. Vuelve a abrir la OT antes de guardar.');
+          }
+          const preparado = await prepararInforme(ot, datos.informe, datos.archivos, estado);
+          archivos = preparado.archivos;
+          const catalogoPruebas = await listarPruebas(equipo.familia);
+          const seleccion = (preparado.informe.pruebasCatalogo ?? []).filter(item => item.prueba);
+          const pruebasCatalogo = seleccion.map(({ prueba: nombre, resultadoMedido, cumplimiento }) => {
+            const prueba = catalogoPruebas.find(item => item.prueba === nombre)
+              ?? ot.borradorInforme?.pruebasCatalogo?.find(item => item.prueba === nombre);
+            if (!prueba) throw new Error('Selecciona una prueba del catálogo del equipo.');
+            return { ...prueba, resultadoMedido: resultadoMedido?.trim() ?? '', cumplimiento };
+          });
+          datos = {
+            informe: { ...preparado.informe, pruebasCatalogo },
+            repuestos: repuestosCompatibles()
+          };
+        }
+        const actualizada = accion === 'guardarBorrador'
+          ? { ...ot, borradorInforme: datos.informe, revisionInforme: crypto.randomUUID() }
+          : workflow.actualizarOT({ ot, equipo, usuario, accion, datos, tecnicos: listarTecnicos(estado
+            ? { disponibilidadTecnicos: estado.documentos.get('config/tecnicos.json')?.datos } : demo) });
+        if (estado && accion !== 'guardarBorrador') {
+          for (const equipo of actualizada.informe?.equipoVerificacion ?? []) {
+            if (archivos.some(item => item.id === equipo.adjuntoId) || referenciaAdjunto(ot, equipo.adjuntoId, estado)) continue;
+            const adjunto = await transaccionAdjuntos('readonly', tabla => tabla.get(equipo.adjuntoId));
+            if (adjunto?.otId !== ot.id) throw new Error('No se encuentra un certificado para guardar la etapa.');
+            archivos.push(adjunto);
+          }
+          return cambiosOT(estado, actualizada, ot, archivos, inventario);
+        }
+        if (estado) {
+          demo.borradoresRepositorio ??= {};
+          demo.borradoresRepositorio[id] = {
+            responsableId: ot.responsableId,
+            base: ot.historial.findLast(paso => ['enviarInforme', 'devolver', 'recepcionar'].includes(paso.accion))?.fecha,
+            informe: actualizada.borradorInforme, revision: actualizada.revisionInforme
+          };
+        } else {
+          demo.ordenes[demo.ordenes.findIndex(orden => orden.id === id)] = actualizada;
+        }
+        if (archivos.length) await transaccionAdjuntos('readwrite', tabla => archivos.forEach(archivo => tabla.add(archivo)));
+        try {
+          guardarDemo(demo);
+        } catch (error) {
+          if (archivos.length) await borrarAdjuntos(archivos.map(archivo => archivo.id));
+          throw error;
+        }
+        if (guardaInforme) {
+          const referencias = new Set([...(actualizada.borradorInforme?.equipoVerificacion ?? []),
+            ...(actualizada.informe?.equipoVerificacion ?? [])].map(item => item.adjuntoId));
+          const descartados = (ot.borradorInforme?.equipoVerificacion ?? [])
+            .map(item => item.adjuntoId).filter(id => id && !referencias.has(id));
+          if (descartados.length) await borrarAdjuntos(descartados);
+        }
+        return actualizada;
       }
-      const actualizada = accion === 'guardarBorrador'
-        ? { ...ot, borradorInforme: datos.informe, revisionInforme: crypto.randomUUID() }
-        : workflow.actualizarOT({ ot, equipo, usuario, accion, datos, tecnicos: listarTecnicos(demo) });
-      demo.ordenes[indice] = actualizada;
-      if (archivos.length) await transaccionAdjuntos('readwrite', tabla => archivos.forEach(archivo => tabla.add(archivo)));
-      try {
-        guardarDemo(demo);
-      } catch (error) {
-        if (archivos.length) await borrarAdjuntos(archivos.map(archivo => archivo.id));
-        throw error;
-      }
-      if (guardaInforme) {
-        const referencias = new Set([...(actualizada.borradorInforme?.equipoVerificacion ?? []),
-          ...(actualizada.informe?.equipoVerificacion ?? [])].map(item => item.adjuntoId));
-        const descartados = (ot.borradorInforme?.equipoVerificacion ?? [])
-          .map(item => item.adjuntoId).filter(id => id && !referencias.has(id));
-        if (descartados.length) await borrarAdjuntos(descartados);
-      }
-      return actualizada;
     });
   }
 
@@ -399,6 +563,13 @@ const store = (() => {
     await escribirEnSerie(async () => {
       const usuario = await obtenerSesion();
       const demo = leerDemo();
+      if (estadoRepositorio().conectado) return escribirRepositorio(estado => {
+        const disponibilidadTecnicos = { ...estado.documentos.get('config/tecnicos.json')?.datos };
+        const tecnico = listarTecnicos({ disponibilidadTecnicos }).find(item => item.id === id);
+        disponibilidadTecnicos[id] = workflow.validarDisponibilidad(usuario, tecnico, disponibilidad, motivoAusencia);
+        return { cambios: [{ ruta: 'config/tecnicos.json', datosArchivo: JSON.stringify(disponibilidadTecnicos, null, 2) }],
+          mensaje: `Disponibilidad: ${tecnico.username}` };
+      });
       const tecnico = listarTecnicos(demo).find(item => item.id === id);
       const cambio = workflow.validarDisponibilidad(usuario, tecnico, disponibilidad, motivoAusencia);
       demo.disponibilidadTecnicos ??= {};
@@ -421,7 +592,7 @@ const store = (() => {
       const usuario = await obtenerSesion();
       if (!usuario) return;
       const demo = leerDemo();
-      const visibles = workflow.notificaciones(filtrarInventario(demo, equipos), usuario);
+      const visibles = workflow.notificaciones(filtrarInventario({ ordenes: [...ordenesRepositorio(), ...demo.ordenes] }, equipos), usuario);
       const marcadas = new Set(demo.notificacionesLeidas[usuario.id]);
       for (const notificacion of visibles) {
         if (ids.includes(notificacion.id)) marcadas.add(notificacion.id);
@@ -475,7 +646,7 @@ const store = (() => {
     }
   }
 
-  async function prepararInforme(ot, informe, seleccionados) {
+  async function prepararInforme(ot, informe, seleccionados, estado) {
     const archivos = [];
     const anteriores = ot.borradorInforme?.equipoVerificacion ?? [];
     const equipoVerificacion = await Promise.all(informe.equipoVerificacion.map(async (equipo, indice) => {
@@ -488,6 +659,8 @@ const store = (() => {
       }
       const anterior = anteriores.find(item => item.adjuntoId && item.adjuntoId === equipo.adjuntoId);
       if (!anterior) return { ...equipo, adjuntoId: null, nombreArchivo: null };
+      const remoto = estado && referenciaAdjunto(ot, anterior.adjuntoId, estado);
+      if (remoto) return { ...equipo, adjuntoId: remoto.id, nombreArchivo: remoto.nombreArchivo };
       const guardado = await transaccionAdjuntos('readonly', tabla => tabla.get(anterior.adjuntoId));
       if (guardado?.otId !== ot.id) throw new Error('Vuelve a adjuntar el certificado de calibración.');
       return { ...equipo, adjuntoId: guardado.id, nombreArchivo: guardado.nombreArchivo };
@@ -505,17 +678,27 @@ const store = (() => {
       return (usuario?.rol === 'jefe' || propio) && equipos.some(equipo => equipo.adjuntoId === id);
     });
     if (!ot) return null;
+    const remoto = referenciaAdjunto(ot, id);
+    if (remoto) {
+      const archivo = new Blob([await github.bytes(remoto.sha, sessionStorage.getItem(claveConexion))], { type: remoto.tipo });
+      await validarCertificado(archivo);
+      return { ...remoto, archivo };
+    }
     const guardado = await transaccionAdjuntos('readonly', tabla => tabla.get(id));
     return guardado?.otId === ot.id ? guardado : null;
   }
 
   function alCambiarDatos(actualizar) {
     window.addEventListener('storage', evento => {
+      if (evento.storageArea === localStorage && evento.key === claveRevisionRemota && repositorio?.cabeza !== evento.newValue) {
+        actualizarRepositorio().catch(() => {}).then(actualizar);
+      }
       if (evento.storageArea === localStorage && (evento.key === claveDemo || evento.key === null)) actualizar();
     });
   }
 
   return {
+    estadoRepositorio, consultarRepositorio, actualizarRepositorio, conectarRepositorio, desconectarRepositorio,
     obtenerInventario, listarPruebas, listarUsuarios, iniciarSesion, obtenerSesion, cerrarSesion,
     obtenerDemo, obtenerAdjunto, restablecerDemo, abrirOT, listarNotificaciones,
     marcarNotificacionesLeidas, alCambiarDatos, obtenerPanelJefatura, actualizarOT, actualizarDisponibilidad
