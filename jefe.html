@@ -17,8 +17,8 @@
   <script defer src="js/ficha-pdf.js?v=5"></script>
   <script defer src="js/store.js?v=17"></script>
   <script defer src="js/auth.js"></script>
-  <script defer src="js/ui.js?v=36"></script>
-  <script defer src="js/jefe.js?v=34"></script>
+  <script defer src="js/ui.js?v=37"></script>
+  <script defer src="js/jefe.js?v=39"></script>
 </head>
 <body data-rol="jefe">
   <header class="barra">
@@ -29,14 +29,27 @@
   </header>
   <main class="container py-4 py-md-5">
     <p id="sesion" class="text-body-secondary mb-1"></p>
-    <h1 class="mb-2">Órdenes de trabajo</h1>
+    <div id="cabecera-vista" class="position-relative d-flex flex-wrap align-items-center gap-2 mb-2">
+      <h1 class="mb-0">Órdenes de trabajo</h1>
+      <details id="notificaciones" class="ms-auto" name="panel-jefatura" hidden>
+        <summary class="btn btn-warning">
+          <i class="bi bi-bell" aria-hidden="true"></i> Notificaciones
+          <span data-contador class="badge text-bg-secondary"></span>
+        </summary>
+        <div class="panel-navegacion position-absolute top-100 end-0 mt-2 card shadow p-3">
+          <button type="button" data-leidas class="btn btn-outline-secondary align-self-start">Marcar como leídas</button>
+          <ul data-notificaciones class="list-group overflow-auto mt-2"></ul>
+        </div>
+      </details>
+    </div>
     <p id="error" class="alert alert-danger" role="alert" hidden></p>
     <div class="position-relative d-flex flex-wrap align-items-start gap-2 mb-3">
       <nav id="vistas-jefatura" class="d-flex flex-wrap gap-2" aria-label="Vista de jefatura" hidden>
         <button class="btn btn-outline-primary" type="button" data-vista="activas" aria-pressed="true">OT activas</button>
         <button class="btn btn-outline-primary" type="button" data-vista="historial" aria-pressed="false">Historial</button>
         <button class="btn btn-outline-primary" type="button" data-vista="tecnicos" aria-pressed="false">Técnicos</button>
-        <button class="btn btn-outline-primary" type="button" data-vista="repuestos" aria-pressed="false">Repuestos</button>
+        <button class="btn btn-outline-primary" type="button" data-vista="repuestos" aria-pressed="false">Inventario de repuestos</button>
+        <button class="btn btn-outline-primary" type="button" data-vista="movimientos" aria-pressed="false">Movimientos de inventario de repuestos</button>
         <button class="btn btn-outline-primary" type="button" data-vista="contratos" aria-pressed="false">Contratos</button>
       </nav>
       <div class="d-flex flex-wrap justify-content-end gap-2 ms-auto">
@@ -51,16 +64,6 @@
               <tbody id="filas-plazos"></tbody>
             </table>
             <p class="small text-body-secondary mb-0">Horas corridas desde la apertura de la OT.</p>
-          </div>
-        </details>
-        <details id="notificaciones" name="panel-jefatura" hidden>
-          <summary class="btn btn-warning">
-            <i class="bi bi-bell" aria-hidden="true"></i> Notificaciones
-            <span data-contador class="badge text-bg-secondary"></span>
-          </summary>
-          <div class="panel-navegacion position-absolute top-100 end-0 mt-2 card shadow p-3">
-            <button type="button" data-leidas class="btn btn-outline-secondary align-self-start">Marcar como leídas</button>
-            <ul data-notificaciones class="list-group overflow-auto mt-2"></ul>
           </div>
         </details>
       </div>
@@ -87,8 +90,33 @@
     </section>
     <section id="detalle-ot" aria-label="Detalle de la OT" hidden></section>
     <section id="tecnicos-jefatura" class="equipos" aria-label="Técnicos" hidden></section>
-    <section id="repuestos-jefatura" aria-label="Repuestos" hidden></section>
-    <section id="contratos-jefatura" aria-label="Contratos" hidden></section>
+    <section id="repuestos-jefatura" aria-label="Inventario de repuestos" hidden>
+      <h2 class="h4">Inventario de repuestos</h2>
+      <p id="origen-repuestos"></p>
+      <div id="acciones-repuestos" class="d-flex flex-wrap gap-2 align-items-center mb-3"></div>
+      <label class="form-label d-block">Buscar repuestos
+        <input name="buscar" type="search" id="buscar-repuestos" class="form-control buscador mt-1" placeholder="Código, nombre o modelo compatible">
+      </label>
+      <div id="filtros-repuestos" class="row row-cols-1 row-cols-md-4 g-2 mb-3">
+        <label class="form-label">Nombre del repuesto<select name="nombre" class="form-select"></select></label>
+        <label class="form-label">Modelo compatible<select name="modelo" class="form-select"></select></label>
+        <label class="form-label">Rango de costo<select name="costo" class="form-select"></select></label>
+        <label class="form-label">Situación<select name="situacion" class="form-select"></select></label>
+      </div>
+      <div id="catalogo-repuestos"></div>
+    </section>
+    <section id="movimientos-jefatura" aria-labelledby="titulo-movimientos" hidden>
+      <h2 class="h4" id="titulo-movimientos">Movimientos de inventario de repuestos</h2>
+      <p id="origen-movimientos"></p>
+      <div id="movimientos-repuestos"></div>
+    </section>
+    <section id="contratos-jefatura" aria-label="Contratos" hidden>
+      <h2 class="h4">Contratos</h2>
+      <label class="form-label d-block mb-3">Buscar por proveedor
+        <input type="search" id="buscar-contratos" class="form-control buscador mt-1" placeholder="Nombre del proveedor">
+      </label>
+      <div id="lista-contratos"></div>
+    </section>
     <dialog id="accion-jefatura" class="reporte rounded-3" aria-labelledby="titulo-accion">
       <form id="form-accion">
         <h2 id="titulo-accion" class="h4"></h2>

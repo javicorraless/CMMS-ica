@@ -144,7 +144,8 @@ function formularioSeguridad(guardada, leerInstrumentos, registroInstrumentos) {
     'small text-body-secondary');
   const instrumentos = elemento('div');
   const instrumento = campoTecnico(instrumentos, ['instrumentoId', 'Analizador utilizado', []]);
-  const aviso = elemento('p', 'Registra el analizador de seguridad eléctrica para seleccionarlo.', 'alert alert-warning mt-2');
+  const etiquetaInstrumento = instrumento.closest('label');
+  const aviso = elemento('p', 'Registra el analizador de seguridad eléctrica utilizado.', 'alert alert-warning mt-2');
   instrumentos.append(aviso);
   const resultado = elemento('output', undefined, 'fw-semibold');
   resultado.setAttribute('aria-live', 'polite');
@@ -205,14 +206,17 @@ function formularioSeguridad(guardada, leerInstrumentos, registroInstrumentos) {
 
   function actualizarInstrumentos() {
     const disponibles = leerInstrumentos().filter(item => item.id && item.nombre);
+    const analizadores = disponibles.filter(item => item.indicePrueba == null);
+    const automatico = analizadores.length === 1 ? analizadores[0].id : '';
     const opciones = disponibles.map(item => [item.id,
       `${item.nombre} · Certificado ${item.numeroCertificado || 'pendiente'} · Vence ${fechaVisible(item.vencimientoCalibracion)}`]);
     const firma = JSON.stringify(opciones);
     if (firma !== opcionesAnteriores) {
       instrumento.replaceChildren(new Option('Selecciona una opción', ''), ...opciones.map(([id, texto]) => new Option(texto, id)));
-      instrumento.value = instrumentoId;
       opcionesAnteriores = firma;
     }
+    instrumento.value = disponibles.some(item => item.id === instrumentoId) ? instrumentoId : automatico;
+    etiquetaInstrumento.classList.toggle('d-none', !disponibles.length || (disponibles.length === 1 && Boolean(automatico)));
     instrumento.disabled = !disponibles.length;
     aviso.hidden = Boolean(disponibles.length);
   }

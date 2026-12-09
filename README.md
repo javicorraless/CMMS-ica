@@ -38,7 +38,7 @@ Liberación y cierre son hitos distintos. Cada etapa se cronometra por separado,
 | Equipos, contratos y repuestos | Excel en el repositorio (rama `main`) | Todos, desde cualquier navegador |
 | OT con su informe, firmas, historial y adjuntos | Archivos en el repositorio (rama `datos`) | Todos, desde cualquier navegador |
 | Disponibilidad de técnicos y entradas de repuestos | Archivos en la rama `datos` | Todos, desde cualquier navegador |
-| Copia de Excel con las existencias actuales | `config/inventario.xlsx` en la rama `datos` | Disponible desde **Repuestos** de jefatura con GitHub conectado |
+| Copia de Excel con las existencias actuales | `config/inventario.xlsx` en la rama `datos` | Disponible desde **Inventario de repuestos** de jefatura con GitHub conectado |
 | Borradores, notificaciones leídas y cambios hechos sin conexión | `localStorage` e `IndexedDB` | Solo ese navegador y equipo |
 
 La página lee el Excel y no lo modifica. Para escribir en la rama `datos` hay que conectar el navegador con una clave de GitHub:
@@ -114,7 +114,7 @@ Además:
 - **Cancelar** y la **X** de la esquina superior derecha cierran la ventana de reporte sin crear una OT.
 - El servicio **no decide si el equipo puede seguir usándose**. Al enviar, ve **"No usar: pendiente de evaluación"**.
 - Si el equipo ya tiene una OT activa, se muestra su estado y no se permite duplicarla.
-- Pestaña **"Mis solicitudes"** con búsqueda por folio, equipo o falla, y filtros combinables por estado de la OT, equipo, marca y fecha de solicitud. El filtro de estado muestra todas las etapas del flujo, aunque alguna no tenga solicitudes. **Abierta (solicitud registrada)** corresponde al estado inicial. Cada solicitud muestra su fecha de apertura, plazo e historial resumido.
+- Pestaña **"Mis solicitudes"** para las OT activas y **"Historial"** para las cerradas. Ambas tienen búsqueda por folio, equipo o falla y filtros por equipo, marca y fecha de solicitud. **"Mis solicitudes"** también permite filtrar por estado. **Abierta (solicitud registrada)** corresponde al estado inicial. Las OT cerradas muestran su fecha de cierre.
 - Pestaña **"Por recepcionar"**, con contador, para dar la recepción conforme (sección 7.3).
 - Campana de **notificaciones** con contador de no leídas.
 - Botón **"Actualizar"** en las tres vistas para traer los cambios del repositorio.
@@ -160,7 +160,7 @@ Listas aprobadas para las familias del inventario:
 - **Aprobar, firmar y liberar** el equipo, o **devolver** la OT al técnico con un comentario (sección 7.2).
 - La jefatura solo ve los equipos con una OT activa (cualquier estado excepto *Cerrada* y *Anulada*). No hay un listado del inventario completo. La ficha del activo (sección 4.6) se abre desde la OT. Las OT cerradas y anuladas se consultan en la pestaña **"Historial"**.
 - **Contratos:** módulo de la sección 4.7.
-- **Repuestos:** catálogo, existencias, movimientos y registro de entradas.
+- **Inventario de repuestos:** catálogo, existencias y registro de entradas. **Movimientos:** historial de entradas y salidas.
 - Enviar notificaciones manuales al Centro de Endoscopía, asociadas a una OT.
 - **Equipos con cobertura del proveedor:** se considera que un equipo tiene cobertura del proveedor si su garantía está vigente o su contrato está *Vigente* o *Por vencer*. El flujo de la sección 5 se aplica a ellos.
   - En el detalle de una OT *Abierta* de ese equipo, **Asignar**, **Reasignar** y los demás botones de gestión quedan visibles y deshabilitados.
@@ -351,7 +351,7 @@ Validaciones antes de enviar:
 - Adjuntos en JPG, PNG o PDF, de hasta 2 MB cada uno.
 - No se pueden usar más repuestos que las existencias; si faltan, la OT se deja en espera.
 
-**Seguridad eléctrica.** Si no aplica, ingresa el motivo. Si aplica, completa la clasificación, los cuatro puntos de inspección visual y los valores medidos. En **Analizador de seguridad eléctrica**, registra el analizador y su certificado vigente durante la intervención. En **Analizador utilizado**, selecciónalo. Si ya registraste ese analizador en una prueba funcional del informe, puedes seleccionarlo directamente. El formulario calcula el resultado a partir de la inspección y las mediciones.
+**Seguridad eléctrica.** Si no aplica, ingresa el motivo. Si aplica, completa la clasificación, los cuatro puntos de inspección visual y los valores medidos. En **Analizador de seguridad eléctrica**, registra el analizador y su certificado vigente durante la intervención. Si es el único instrumento registrado en el informe, queda seleccionado automáticamente. Usa **Analizador utilizado** para elegir entre varios instrumentos o reutilizar uno registrado en una prueba funcional. El formulario calcula el resultado a partir de la inspección y las mediciones.
 
 Los límites configurados son referencias del ejercicio académico. La impedancia de **0,10 Ω** con cable desmontable se refiere a la medición desde la entrada de red del equipo. Los límites de fuga del paciente de esta tabla corresponden a corriente alterna. Confirma el método, la edición aplicable y las normas particulares del equipo antes de usar estos valores. [IEC 60601-1, edición consolidada](https://webstore.iec.ch/en/publication/67497)
 
@@ -651,7 +651,7 @@ Pega el token únicamente en el panel **GitHub** del CMMS. Si se expone en un ch
   *Listo cuando:* una OT creada en un navegador se ve en otro, su ficha cambia en cada etapa y al cerrarse cambia de carpeta.
 - [x] **Fase 8 – Flujo con proveedor (garantía o contrato vigente):** decisiones de la jefatura, estado *Con proveedor*, informe del proveedor, etapa *Proveedor* y retorno al flujo interno. Verificada con pruebas automatizadas de los recorridos y de la persistencia simulada. El autor confirmó que la fase está completa.
   *Listo cuando:* una OT de un equipo con cobertura del proveedor no se puede asignar hasta registrar que el proveedor no cubre o no interviene; al entregarla queda *Con proveedor*; al registrar su informe pasa por aprobación, liberación y recepción conforme; y los tiempos muestran la etapa *Proveedor* y suman el total.
-- [x] **Fase 9 – Repuestos y contratos:** catálogo, entradas, salidas por cierre, copia de Excel y vigencia contractual. Verificada con el inventario real y escrituras simuladas en GitHub.
+- [x] **Fase 9 – Repuestos y contratos:** catálogo, entradas, salidas por cierre, copia de Excel y vigencia contractual. Verificada con el inventario real y escrituras simuladas en GitHub. El autor confirmó que la fase quedó instalada correctamente.
   *Listo cuando:* cerrar una OT descuenta existencias y la jefatura ve la vigencia de cada contrato.
 - [ ] **Fase 10 – Cierre del proyecto:** carga de OT de demostración, pruebas y publicación.
   *Listo cuando:* el guion de demostración funciona completo en la página publicada.
@@ -660,9 +660,9 @@ Pega el token únicamente en el panel **GitHub** del CMMS. Si se expone en un ch
 
 ### Prueba de repuestos y contratos (Fase 9)
 
-1. Con GitHub conectado, entra como `jefe`, abre **Repuestos** y anota el stock actual de `REP-001` (Cable de video SDI). Registra una entrada de 4 unidades. El stock debe subir en 4 y aparecer una **Entrada** en **Movimientos**.
+1. Con GitHub conectado, entra como `jefe`, abre **Inventario de repuestos** y anota el stock actual de `REP-001` (Cable de video SDI). Registra una entrada de 4 unidades. El stock debe subir en 4 y aparecer una **Entrada** en **Movimientos de inventario de repuestos**.
 2. Si está libre, usa el sistema de videoendoscopía `ENDO-001` (PENTAX Medical EPK-i7010, serie `SG-SIS-388389-01`), compatible con `REP-001`. Crea una OT conectada a GitHub, asígnala y completa el informe técnico con 2 unidades del repuesto. Enviar y liberar no descuentan stock.
-3. Recibe conforme y comprueba que el stock baje en 2 y aparezca una sola **Salida** con el folio de la OT. Desde **Repuestos**, abre la copia actualizada del Excel y compara `stock_actual` con el saldo del CMMS.
+3. Recibe conforme y comprueba que el stock baje en 2 y aparezca una sola **Salida** con el folio de la OT. Desde **Inventario de repuestos**, abre la copia actualizada del Excel y compara `stock_actual` con el saldo del CMMS.
 4. En **Contratos**, verifica que `CT-2021-001` figure **Vencido** y que se puedan consultar sus activos cubiertos. Revisa los otros contratos para comprobar sus fechas, situación y SLA.
 
 ### Prueba del flujo con proveedor

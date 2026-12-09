@@ -19,8 +19,8 @@
   <script defer src="js/ficha-pdf.js?v=5"></script>
   <script defer src="js/store.js?v=17"></script>
   <script defer src="js/auth.js"></script>
-  <script defer src="js/servicio.js?v=10"></script>
-  <script defer src="js/ui.js?v=36"></script>
+  <script defer src="js/servicio.js?v=13"></script>
+  <script defer src="js/ui.js?v=38"></script>
 </head>
 <body data-rol="servicio">
   <header class="barra">
@@ -31,16 +31,8 @@
   </header>
   <main class="container py-4 py-md-5">
     <p id="sesion" class="text-body-secondary mb-1"></p>
-    <h1 class="mb-2">Equipos del servicio</h1>
-    <p id="error" class="alert alert-danger" role="alert" hidden></p>
-    <div class="position-relative d-flex flex-wrap align-items-start gap-1 gap-sm-2 mb-4">
-      <div class="d-flex flex-wrap gap-1 gap-sm-2" role="group" aria-label="Vista del servicio">
-        <button type="button" id="ver-equipos" class="btn btn-outline-primary px-2 px-sm-3" aria-pressed="true" aria-controls="vista-equipos">Equipos</button>
-        <button type="button" id="ver-solicitudes" class="btn btn-outline-primary px-2 px-sm-3" aria-pressed="false" aria-controls="vista-solicitudes">Mis solicitudes</button>
-        <button type="button" id="ver-recepciones" class="btn btn-outline-primary px-2 px-sm-3" aria-pressed="false" aria-controls="vista-recepciones">
-          Por recepcionar <span id="cantidad-recepciones" class="badge text-bg-secondary">0</span>
-        </button>
-      </div>
+    <div id="cabecera-vista" class="position-relative d-flex flex-wrap align-items-center gap-2 mb-2">
+      <h1 class="mb-0">Equipos del servicio</h1>
       <details id="notificaciones" class="ms-auto" hidden>
         <summary class="btn btn-warning px-2 px-sm-3">
           <i class="bi bi-bell" aria-hidden="true"></i> Notificaciones
@@ -52,12 +44,24 @@
         </div>
       </details>
     </div>
+    <p id="error" class="alert alert-danger" role="alert" hidden></p>
+    <div class="position-relative d-flex flex-wrap align-items-start gap-1 gap-sm-2 mb-4">
+      <div class="d-flex flex-wrap gap-1 gap-sm-2" role="group" aria-label="Vista del servicio">
+        <button type="button" id="ver-equipos" class="btn btn-outline-primary px-2 px-sm-3" aria-pressed="true" aria-controls="vista-equipos">Equipos</button>
+        <button type="button" id="ver-solicitudes" class="btn btn-outline-primary px-2 px-sm-3" aria-pressed="false" aria-controls="vista-solicitudes">Mis solicitudes</button>
+        <button type="button" id="ver-recepciones" class="btn btn-outline-primary px-2 px-sm-3" aria-pressed="false" aria-controls="vista-recepciones">
+          Por recepcionar <span id="cantidad-recepciones" class="badge text-bg-secondary">0</span>
+        </button>
+        <button type="button" id="ver-historial" class="btn btn-outline-primary px-2 px-sm-3" aria-pressed="false" aria-controls="vista-solicitudes">Historial</button>
+      </div>
+    </div>
     <p id="resultado-reporte" role="status" tabindex="-1"></p>
     <section id="vista-equipos" aria-label="Equipos">
       <form id="filtros-equipos" aria-label="Buscar y filtrar equipos">
         <fieldset disabled>
           <label for="buscar" class="form-label">Buscar equipos</label>
-          <input id="buscar" name="buscar" type="search" class="form-control buscador mb-3">
+          <input id="buscar" name="buscar" type="search" class="form-control buscador mb-3"
+            placeholder="Código de activo, equipo, marca, modelo o serie">
           <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-2">
             <label class="form-label">Equipo
               <select name="nombre" class="form-select"><option value="">Todos los equipos</option></select>
@@ -78,7 +82,7 @@
     <section id="vista-solicitudes" aria-labelledby="titulo-solicitudes" hidden>
       <h2 id="titulo-solicitudes" class="h4">Mis solicitudes</h2>
       <form id="filtros-solicitudes" class="mb-3" aria-label="Filtrar solicitudes" hidden>
-        <label for="buscar-solicitud" class="form-label">Buscar solicitudes</label>
+        <label id="etiqueta-buscar-solicitud" for="buscar-solicitud" class="form-label">Buscar solicitudes activas</label>
         <input id="buscar-solicitud" name="buscar" type="search" class="form-control buscador mb-3"
           placeholder="Folio, equipo, marca, modelo, serie o falla">
         <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-2">
@@ -93,7 +97,6 @@
               <option value="Por aprobar">Por aprobar</option>
               <option value="Por recepcionar">Por recepcionar</option>
               <option value="Cerrada">Cerrada</option>
-              <option value="Anulada">Anulada</option>
             </select>
           </label>
           <label class="form-label">Equipo

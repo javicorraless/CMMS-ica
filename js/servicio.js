@@ -91,18 +91,31 @@ function prepararServicio(equipos, actualizar) {
   });
 
   const verEquipos = document.querySelector('#ver-equipos');
-  const verSolicitudes = document.querySelector('#ver-solicitudes');
-  const pestanas = { equipos: verEquipos, solicitudes: verSolicitudes, recepciones: document.querySelector('#ver-recepciones') };
+  const pestanas = {
+    equipos: verEquipos, solicitudes: document.querySelector('#ver-solicitudes'),
+    historial: document.querySelector('#ver-historial'), recepciones: document.querySelector('#ver-recepciones')
+  };
+  let verHistorial = false;
   function cambiarVista(vista) {
     for (const [nombre, boton] of Object.entries(pestanas)) {
       boton.setAttribute('aria-pressed', nombre === vista);
-      document.querySelector(`#vista-${nombre}`).hidden = nombre !== vista;
     }
+    document.querySelector('#vista-equipos').hidden = vista !== 'equipos';
+    document.querySelector('#vista-recepciones').hidden = vista !== 'recepciones';
+    const listaVisible = ['solicitudes', 'historial'].includes(vista);
+    document.querySelector('#vista-solicitudes').hidden = !listaVisible;
+    if (!listaVisible) return;
+    const historial = vista === 'historial';
+    if (verHistorial !== historial) filtros.reset();
+    verHistorial = historial;
+    document.querySelector('#titulo-solicitudes').textContent = historial ? 'Historial' : 'Mis solicitudes';
+    document.querySelector('#etiqueta-buscar-solicitud').textContent = historial ? 'Buscar solicitudes cerradas' : 'Buscar solicitudes activas';
+    actualizarFiltros();
   }
   for (const [nombre, boton] of Object.entries(pestanas)) {
     boton.addEventListener('click', () => {
       cambiarVista(nombre);
-      if (nombre === 'solicitudes' && store.estadoRepositorio().disponible) {
+      if (['solicitudes', 'historial'].includes(nombre) && store.estadoRepositorio().disponible) {
         store.actualizarRepositorio().then(actualizar).catch(mostrarError);
       }
     });
@@ -114,21 +127,40 @@ function prepararServicio(equipos, actualizar) {
   const recepciones = prepararRecepcion(actualizar, resultado);
   const filtros = document.querySelector('#filtros-solicitudes');
   const sinSolicitudes = document.querySelector('#sin-solicitudes');
+  const selectorEstado = filtros.elements.namedItem('estado');
+  const estados = [...selectorEstado.options];
   const normalizar = texto => texto.normalize('NFD').replace(/\p{M}/gu, '').trim().toLocaleLowerCase('es-CL');
 
   function aplicarFiltros() {
     const valores = new FormData(filtros);
     const texto = normalizar(valores.get('buscar'));
     let visibles = 0;
+    let total = 0;
     for (const solicitud of tarjetasSolicitud.values()) {
-      const coincide = solicitud.texto.includes(texto) &&
+      const pertenece = solicitud.historial === verHistorial;
+      if (pertenece) total++;
+      const coincide = pertenece && solicitud.texto.includes(texto) &&
         ['estado', 'equipo', 'marca', 'fecha'].every(campo => !valores.get(campo) || valores.get(campo) === solicitud[campo]);
       solicitud.tarjeta.classList.toggle('d-none', !coincide);
       if (coincide) visibles++;
     }
     sinSolicitudes.hidden = visibles > 0;
-    sinSolicitudes.textContent = tarjetasSolicitud.size
-      ? 'No hay solicitudes que coincidan con los filtros.' : 'No tienes solicitudes registradas.';
+    sinSolicitudes.textContent = total ? 'No hay solicitudes que coincidan con los filtros.'
+      : verHistorial ? 'No tienes solicitudes cerradas.' : 'No tienes solicitudes activas.';
+  }
+
+  function actualizarFiltros() {
+    const solicitudes = [...tarjetasSolicitud.values()].filter(item => item.historial === verHistorial);
+    filtros.hidden = !solicitudes.length;
+    const seleccionado = selectorEstado.value;
+    const opciones = estados.filter(opcion => !opcion.value || workflow.estaActiva({ estado: opcion.value }) !== verHistorial);
+    selectorEstado.replaceChildren(...opciones);
+    selectorEstado.value = opciones.some(opcion => opcion.value === seleccionado) ? seleccionado : '';
+    selectorEstado.closest('label').hidden = verHistorial;
+    selectorEstado.disabled = verHistorial;
+    llenarFiltro(filtros, 'equipo', solicitudes.map(item => item.equipo));
+    llenarFiltro(filtros, 'marca', solicitudes.map(item => item.marca));
+    aplicarFiltros();
   }
 
   filtros.addEventListener('input', aplicarFiltros);
@@ -137,11 +169,9 @@ function prepararServicio(equipos, actualizar) {
   filtros.addEventListener('reset', () => queueMicrotask(aplicarFiltros));
 
   function renderizarSolicitudes(ordenes, usuario) {
-    const solicitudes = ordenes.filter(ot => ot.solicitanteId === usuario.id && porId.has(ot.idActivo));
+    const solicitudes = ordenes.filter(ot => ot.solicitanteId === usuario.id && porId.has(ot.idActivo) &&
+      (workflow.estaActiva(ot) || ot.estado === 'Cerrada'));
     tarjetasSolicitud.clear();
-    filtros.hidden = !solicitudes.length;
-    llenarFiltro(filtros, 'equipo', solicitudes.map(ot => porId.get(ot.idActivo).nombre));
-    llenarFiltro(filtros, 'marca', solicitudes.map(ot => porId.get(ot.idActivo).marca));
     document.querySelector('#solicitudes').replaceChildren(...solicitudes.map(ot => {
       const equipo = porId.get(ot.idActivo);
       const tarjeta = elemento('article', undefined, 'card card-body');
@@ -161,20 +191,21 @@ function prepararServicio(equipos, actualizar) {
         elemento('p', `${equipo.marca} · ${equipo.modelo} · Serie ${equipo.serie}`, 'mb-2'),
         elemento('p', ot.falla, 'mb-2'),
         elemento('p', `Apertura: ${fechaHoraVisible(ot.fechaApertura)}`, 'mb-1'),
-        elemento('p', `Plazo de cierre: ${fechaHoraVisible(ot.limiteCierre)}${atrasada ? ' · Atrasada' : ''}`, 'mb-1')
+        elemento('p', ot.fechaCierre ? `Cierre: ${fechaHoraVisible(ot.fechaCierre)}`
+          : `Plazo de cierre: ${fechaHoraVisible(ot.limiteCierre)}${atrasada ? ' · Atrasada' : ''}`, 'mb-1')
       );
       if (ot.comentario) tarjeta.append(elemento('p', ot.comentario, 'text-break mb-1'));
       tarjeta.append(detalle);
       const apertura = new Date(ot.fechaApertura);
       const dos = valor => String(valor).padStart(2, '0');
       tarjetasSolicitud.set(ot.id, {
-        titulo, detalle, tarjeta, estado: ot.estado, equipo: equipo.nombre, marca: equipo.marca,
+        titulo, detalle, tarjeta, estado: ot.estado, historial: !workflow.estaActiva(ot), equipo: equipo.nombre, marca: equipo.marca,
         fecha: `${apertura.getFullYear()}-${dos(apertura.getMonth() + 1)}-${dos(apertura.getDate())}`,
         texto: normalizar([ot.folio, equipo.nombre, equipo.marca, equipo.modelo, equipo.serie, ot.falla].join(' '))
       });
       return tarjeta;
     }));
-    aplicarFiltros();
+    actualizarFiltros();
     renderizarRecepciones(solicitudes);
   }
 
@@ -219,7 +250,7 @@ function prepararServicio(equipos, actualizar) {
         tarjetasRecepcion.get(id).focus();
         return;
       }
-      cambiarVista('solicitudes');
+      cambiarVista(solicitud.historial ? 'historial' : 'solicitudes');
       if (solicitud.tarjeta.classList.contains('d-none')) {
         filtros.reset();
         aplicarFiltros();

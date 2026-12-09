@@ -447,7 +447,7 @@ function prepararConexionRepositorio(actualizarVista) {
   acciones.append(botonActualizar, desconectar);
   panel.append(resumen, estado, formulario, acciones);
   const principal = document.querySelector('main');
-  principal.querySelector('h1').after(panel);
+  (principal.querySelector('#cabecera-vista') ?? principal.querySelector('h1')).after(panel);
 
   function mostrar(error) {
     const conexion = store.estadoRepositorio();
@@ -500,7 +500,7 @@ async function prepararVista() {
     const texto = buscar.value.trim().toLocaleLowerCase('es-CL');
     const valores = camposFiltro.map(campo => [campo, filtros.elements.namedItem(campo).value]);
     const coincidencias = visibles.filter(equipo => {
-      const campos = [equipo.nombre, equipo.marca, equipo.modelo, equipo.serie];
+      const campos = [equipo.idActivo, equipo.nombre, equipo.marca, equipo.modelo, equipo.serie];
       return valores.every(([campo, valor]) => !valor || equipo[campo] === valor) &&
         campos.some(campo => campo.toLocaleLowerCase('es-CL').includes(texto));
     });

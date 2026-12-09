@@ -5,7 +5,11 @@ async function prepararJefatura() {
   const panelOrdenes = document.querySelector('#ordenes-jefatura');
   const panelTecnicos = document.querySelector('#tecnicos-jefatura');
   const panelRepuestos = document.querySelector('#repuestos-jefatura');
+  const panelMovimientos = document.querySelector('#movimientos-jefatura');
   const panelContratos = document.querySelector('#contratos-jefatura');
+  const buscarRepuestos = document.querySelector('#buscar-repuestos');
+  const filtrosRepuestos = document.querySelector('#filtros-repuestos');
+  const buscarContratos = document.querySelector('#buscar-contratos');
   const detalle = document.querySelector('#detalle-ot');
   const filas = document.querySelector('#filas-ot');
   const resultado = document.querySelector('#resultado-jefatura');
@@ -15,7 +19,7 @@ async function prepararJefatura() {
   const errorAccion = document.querySelector('#error-accion');
   const guardar = document.querySelector('#guardar-accion');
   const cancelar = document.querySelector('#cancelar-accion');
-  const notificaciones = prepararNotificaciones(actualizar, ot => () => abrirDetalle(ot));
+  const notificaciones = prepararNotificaciones(actualizar, ot => () => abrirDetalle(ot, { desdeNotificacion: true }));
   const plazosPrioridad = workflow.listarPlazos();
   const prioridades = plazosPrioridad.map(({ prioridad }) => prioridad);
   const accionesProveedor = {
@@ -31,7 +35,10 @@ async function prepararJefatura() {
   const nombreUsuario = id => nombres.get(id) ?? (id ? 'Sin información' : 'Sin asignar');
   const plazo = ot => workflow.estaAtrasada(ot) ? 'Atrasada' : 'En plazo';
   const monto = valor => valor == null ? null : moneda.format(valor);
+  const rangosCosto = [[0, 24999], [25000, 49999], [50000, 99999], [100000, 249999], [250000, Infinity]];
   const decimal = valor => valor.toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const textoBusqueda = valor => String(valor ?? '').normalize('NFD').replace(/\p{M}/gu, '').trim().toLocaleLowerCase('es-CL');
+  const modelosCompatibles = item => item.compatibilidad.split(';').map(modelo => modelo.trim());
 
   function duracion(ms) {
     const minutos = Math.floor(Math.max(0, ms) / 60000);
@@ -83,11 +90,18 @@ async function prepararJefatura() {
     renderizar();
   }
 
-  function abrirDetalle(ot) {
+  function abrirDetalle(ot, { desdeNotificacion = false } = {}) {
     const destino = workflow.estaActiva(ot) ? 'activas' : 'historial';
     if (vista !== destino) cambiarVista(destino);
     idDetalle = ot.id;
     renderizarDetalle();
+    const inicioInforme = desdeNotificacion && ot.estado === 'Por aprobar'
+      ? detalle.querySelector('[data-informe-ot] > summary') : null;
+    if (inicioInforme) {
+      inicioInforme.focus({ preventScroll: true });
+      inicioInforme.scrollIntoView({ block: 'start' });
+      return;
+    }
     const destinoDetalle = detalle.querySelector('[data-acciones-ot]') ?? detalle.querySelector('h2');
     destinoDetalle?.focus({ preventScroll: true });
     destinoDetalle?.scrollIntoView({ block: 'center' });
@@ -296,7 +310,8 @@ async function prepararJefatura() {
     acciones.setAttribute('role', 'group');
     acciones.setAttribute('aria-label', 'Acciones de la orden de trabajo');
     if (ot.estado === 'Cerrada') acciones.append(boton('Imprimir o guardar PDF', imprimirOT));
-    if (ot.estado === 'Por recepcionar' && workflow.liberacionVigente(ot)) {
+    const porRecepcionar = ot.estado === 'Por recepcionar' && Boolean(workflow.liberacionVigente(ot));
+    if (porRecepcionar) {
       acciones.append(boton('Recordar recepción', () => editarOT(ot, 'recordarRecepcion')));
     }
     const porAprobar = ot.estado === 'Por aprobar';
@@ -337,6 +352,7 @@ async function prepararJefatura() {
     }
     const fichas = pendienteProveedor ? [contrato, activo] : [activo, contrato];
     const informe = bloque(proveedor ? 'Informe del proveedor' : 'Informe técnico');
+    informe.dataset.informeOt = '';
     informe.open = porAprobar;
     const externo = ot.informeProveedor;
     if (proveedor) {
@@ -397,7 +413,7 @@ async function prepararJefatura() {
         }, 'btn-link p-0 align-baseline'));
       detalle.append(aviso);
     }
-    if (acciones.childElementCount) detalle.append(acciones);
+    if (!porRecepcionar && acciones.childElementCount) detalle.append(acciones);
     const ultimaRecepcion = ot.recepciones?.at(-1);
     if (ultimaRecepcion?.conforme === false && workflow.estaActiva(ot) && !workflow.liberacionVigente(ot)) {
       const aviso = elemento('div', undefined, 'alert alert-warning');
@@ -449,6 +465,7 @@ async function prepararJefatura() {
       }
     }
     if (asignaciones.length) detalle.append(bloque('Asignaciones tras recepción no conforme', ...asignaciones));
+    if (porRecepcionar) detalle.append(acciones);
   }
 
   function cargaTecnico(tecnico) {
@@ -674,11 +691,12 @@ async function prepararJefatura() {
   }
 
   function renderizarRepuestos() {
-    const { repuestos, movimientos, origenRepuestos, enlaceInventario } = datosPanel;
-    const cabecera = elemento('div', undefined, 'd-flex flex-wrap gap-2 align-items-center mb-3');
+    const { repuestos, origenRepuestos, enlaceInventario } = datosPanel;
+    document.querySelector('#origen-repuestos').textContent = origenRepuestos;
+    const cabecera = document.querySelector('#acciones-repuestos');
     const entrada = boton('Registrar entrada', abrirEntradaRepuesto, 'btn-primary');
     entrada.disabled = !repuestos.length;
-    cabecera.append(entrada);
+    cabecera.replaceChildren(entrada);
     if (enlaceInventario) {
       const enlace = elemento('a', 'Abrir copia actualizada del inventario', 'btn btn-outline-primary');
       enlace.href = enlaceInventario;
@@ -686,18 +704,51 @@ async function prepararJefatura() {
       enlace.rel = 'noopener noreferrer';
       cabecera.append(enlace);
     }
-    const catalogo = tablaCatalogo(['Código', 'Repuesto', 'Modelos compatibles', 'Stock actual', 'Stock mínimo', 'Costo unitario', 'Situación'],
-      repuestos.map(item => [item.codigo, item.nombre, item.compatibilidad.split(';').map(modelo => modelo.trim()).join(', '),
-        item.stockActual, item.stockMinimo, monto(item.costoUnitario), item.stockActual < item.stockMinimo ? 'Bajo el mínimo' : 'En stock']));
+    const valoresUnicos = valores => [...new Set(valores)].sort(orden.compare);
+    const definiciones = {
+      nombre: pares(valoresUnicos(repuestos.map(item => item.nombre))),
+      modelo: pares(valoresUnicos(repuestos.flatMap(modelosCompatibles))),
+      costo: rangosCosto.map(([minimo, maximo], indice) => [String(indice), Number.isFinite(maximo)
+        ? `${monto(minimo)} a ${monto(maximo)}` : `${monto(minimo)} o más`]),
+      situacion: pares(['En stock', 'Sin stock'])
+    };
+    for (const filtro of filtrosRepuestos.querySelectorAll('select')) {
+      opciones(filtro, [['', 'Todos'], ...definiciones[filtro.name]], filtro.value);
+    }
+    renderizarCatalogoRepuestos();
+  }
+
+  function renderizarMovimientos() {
+    const { repuestos, movimientos, origenRepuestos } = datosPanel;
+    document.querySelector('#origen-movimientos').textContent = origenRepuestos;
     const nombresRepuestos = new Map(repuestos.map(item => [item.codigo, item.nombre]));
     const trazabilidad = movimientos.length ? tablaCatalogo(['Fecha y hora', 'Movimiento', 'Repuesto', 'Cantidad', 'OT', 'Usuario'],
       [...movimientos].sort((a, b) => (b.fecha ?? '').localeCompare(a.fecha ?? '')).map(item => [
         item.fecha ? fechaHoraVisible(item.fecha) : null, item.tipo, `${item.codigo} · ${nombresRepuestos.get(item.codigo) ?? 'Sin nombre'}`,
         item.cantidad, item.folio ?? '—', nombreUsuario(item.usuarioId)
       ])) : elemento('p', 'Sin movimientos registrados.');
-    panelRepuestos.replaceChildren(elemento('h2', 'Repuestos', 'h4'), elemento('p', origenRepuestos), cabecera,
-      ...(repuestos.length ? [catalogo] : [elemento('p', 'El inventario no contiene repuestos.')]),
-      elemento('h3', 'Movimientos', 'h5 mt-3'), trazabilidad);
+    document.querySelector('#movimientos-repuestos').replaceChildren(trazabilidad);
+  }
+
+  function renderizarCatalogoRepuestos() {
+    const busqueda = textoBusqueda(buscarRepuestos.value);
+    const filtros = Object.fromEntries([...filtrosRepuestos.querySelectorAll('select')].map(campo => [campo.name, campo.value]));
+    const rangoCosto = filtros.costo ? rangosCosto[Number(filtros.costo)] : null;
+    const catalogo = datosPanel.repuestos.filter(item => {
+      const modelos = modelosCompatibles(item);
+      const situacion = item.stockActual > 0 ? 'En stock' : 'Sin stock';
+      return [item.codigo, item.nombre, ...modelos].some(valor => textoBusqueda(valor).includes(busqueda)) &&
+        (!filtros.nombre || item.nombre === filtros.nombre) &&
+        (!filtros.modelo || modelos.includes(filtros.modelo)) &&
+        (!rangoCosto || (item.costoUnitario >= rangoCosto[0] && item.costoUnitario <= rangoCosto[1])) &&
+        (!filtros.situacion || situacion === filtros.situacion);
+    });
+    const filas = catalogo.map(item => [item.codigo, item.nombre, modelosCompatibles(item).join(', '),
+      item.stockActual, item.stockMinimo, monto(item.costoUnitario),
+      [item.stockActual > 0 ? 'En stock' : 'Sin stock', item.stockActual < item.stockMinimo ? 'Bajo el mínimo' : ''].filter(Boolean).join(' · ')]);
+    document.querySelector('#catalogo-repuestos').replaceChildren(filas.length
+      ? tablaCatalogo(['Código', 'Repuesto', 'Modelos compatibles', 'Stock actual', 'Stock mínimo', 'Costo unitario', 'Situación'], filas)
+      : elemento('p', datosPanel.repuestos.length ? 'No hay repuestos que coincidan con la búsqueda y los filtros.' : 'El inventario no contiene repuestos.'));
   }
 
   function renderizarContratos() {
@@ -708,7 +759,8 @@ async function prepararJefatura() {
       if (!cubiertos.has(equipo.idContrato)) cubiertos.set(equipo.idContrato, []);
       cubiertos.get(equipo.idContrato).push(`${equipo.idActivo} · ${equipo.nombre}`);
     }
-    const contratos = datosPanel.contratos.map(contrato => {
+    const busqueda = textoBusqueda(buscarContratos.value);
+    const contratos = datosPanel.contratos.filter(contrato => textoBusqueda(contrato.proveedor).includes(busqueda)).map(contrato => {
       const situacion = workflow.situacionContrato(contrato, hoy);
       const activos = cubiertos.get(contrato.idContrato) ?? [];
       const lista = elemento('ul', undefined, 'mb-0');
@@ -721,8 +773,9 @@ async function prepararJefatura() {
       ]), elemento('h3', 'Activos cubiertos', 'h6'),
       activos.length ? lista : elemento('p', 'Sin activos asociados.', 'mb-0'));
     });
-    panelContratos.replaceChildren(elemento('h2', 'Contratos', 'h4'),
-      ...(contratos.length ? contratos : [elemento('p', 'El inventario no contiene contratos.')]));
+    document.querySelector('#lista-contratos').replaceChildren(...(contratos.length ? contratos : [
+      elemento('p', datosPanel.contratos.length ? 'No hay contratos que coincidan con ese proveedor.' : 'El inventario no contiene contratos.')
+    ]));
   }
 
   function renderizar() {
@@ -730,9 +783,11 @@ async function prepararJefatura() {
     panelOrdenes.hidden = !['activas', 'historial'].includes(vista);
     panelTecnicos.hidden = vista !== 'tecnicos';
     panelRepuestos.hidden = vista !== 'repuestos';
+    panelMovimientos.hidden = vista !== 'movimientos';
     panelContratos.hidden = vista !== 'contratos';
     if (vista === 'tecnicos') renderizarTecnicos();
     else if (vista === 'repuestos') renderizarRepuestos();
+    else if (vista === 'movimientos') renderizarMovimientos();
     else if (vista === 'contratos') renderizarContratos();
     else renderizarTabla();
     renderizarDetalle();
@@ -753,6 +808,9 @@ async function prepararJefatura() {
     if (botonVista) cambiarVista(botonVista.dataset.vista);
   });
   filtros.addEventListener('change', renderizarTabla);
+  buscarRepuestos.addEventListener('input', renderizarCatalogoRepuestos);
+  filtrosRepuestos.addEventListener('change', renderizarCatalogoRepuestos);
+  buscarContratos.addEventListener('input', renderizarContratos);
   cancelar.addEventListener('click', () => dialogo.close());
   dialogo.addEventListener('cancel', evento => {
     if (guardando) evento.preventDefault();
