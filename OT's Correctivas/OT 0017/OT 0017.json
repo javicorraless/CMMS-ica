@@ -8,7 +8,7 @@
   "comentario": "alarma con luz pero sin sonido",
   "condicionUso": "Pendiente de evaluación",
   "prioridad": "Alta",
-  "estado": "Asignada",
+  "estado": "En proceso",
   "limiteInicio": "2026-12-09T04:25:51.736Z",
   "limiteCierre": "2026-12-10T02:25:51.736Z",
   "enGarantia": false,
@@ -32,6 +32,15 @@
       "accion": "asignar",
       "responsableAnteriorId": null,
       "responsableId": "tecnico2"
+    },
+    {
+      "fecha": "2026-12-09T02:29:28.673Z",
+      "usuarioId": "tecnico2",
+      "estadoAnterior": "Asignada",
+      "estadoNuevo": "En proceso",
+      "motivoEspera": null,
+      "comentario": "",
+      "accion": "iniciar"
     }
   ],
   "informe": null,
