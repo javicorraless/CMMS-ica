@@ -17,7 +17,16 @@
     "garantia": true,
     "contrato": true
   },
-  "gestionesProveedor": [],
+  "gestionesProveedor": [
+    {
+      "tipo": "No cubre",
+      "fecha": "2026-12-09T21:06:59.993Z",
+      "usuarioId": "jefe",
+      "proveedor": "Olympus Corporation Chile SpA",
+      "motivo": "Falla fuera de la cobertura",
+      "comentario": "el provedor dice que la falla es por desgaste y que eso no lo cubre , por tanto se ve el equipo de forma interna"
+    }
+  ],
   "informeProveedor": null,
   "historial": [
     {
@@ -27,6 +36,16 @@
       "estadoNuevo": "Abierta",
       "motivoEspera": null,
       "comentario": ""
+    },
+    {
+      "fecha": "2026-12-09T21:06:59.993Z",
+      "usuarioId": "jefe",
+      "estadoAnterior": "Abierta",
+      "estadoNuevo": "Abierta",
+      "motivoEspera": null,
+      "comentario": "el provedor dice que la falla es por desgaste y que eso no lo cubre , por tanto se ve el equipo de forma interna",
+      "accion": "proveedorNoCubre",
+      "motivoProveedor": "Falla fuera de la cobertura"
     }
   ],
   "informe": null,
