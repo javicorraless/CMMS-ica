@@ -89,7 +89,7 @@ const seguridadElectrica = (() => {
       throw new Error('Ingresa un valor medido mayor o igual a 0 en cada fila de seguridad eléctrica.');
     }
     if (!instrumentos.some(item => item.id && item.id === evaluada.instrumentoId)) {
-      throw new Error('Selecciona un instrumento de medición de este informe.');
+      throw new Error('Selecciona el analizador de seguridad eléctrica utilizado.');
     }
     if (evaluada.resultado === 'Rechazada') {
       if (!evaluada.observaciones) throw new Error('Agrega observaciones por el resultado rechazado de seguridad eléctrica.');

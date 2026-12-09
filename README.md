@@ -308,7 +308,7 @@ Validaciones antes de enviar:
 - Adjuntos en JPG, PNG o PDF, de hasta 2 MB cada uno.
 - No se pueden usar más repuestos que las existencias; si faltan, la OT se deja en espera.
 
-**Seguridad eléctrica.** Si no aplica, ingresa el motivo. Si aplica, completa la clasificación, los cuatro puntos de inspección visual y los valores medidos. Selecciona un instrumento de este informe con certificado vigente durante la intervención. El formulario calcula el resultado a partir de la inspección y las mediciones.
+**Seguridad eléctrica.** Si no aplica, ingresa el motivo. Si aplica, completa la clasificación, los cuatro puntos de inspección visual y los valores medidos. En **Analizador de seguridad eléctrica**, registra el analizador y su certificado vigente durante la intervención. En **Analizador utilizado**, selecciónalo. Si ya registraste ese analizador en una prueba funcional del informe, puedes seleccionarlo directamente. El formulario calcula el resultado a partir de la inspección y las mediciones.
 
 Los límites configurados son referencias del ejercicio académico. La impedancia de **0,10 Ω** con cable desmontable se refiere a la medición desde la entrada de red del equipo. Los límites de fuga del paciente de esta tabla corresponden a corriente alterna. Confirma el método, la edición aplicable y las normas particulares del equipo antes de usar estos valores. [IEC 60601-1, edición consolidada](https://webstore.iec.ch/en/publication/67497)
 
@@ -552,6 +552,7 @@ config/
 
 **Reglas de guardado**
 - La página genera el PDF en el navegador, con las firmas como imágenes, y lo guarda junto al `.json` en el mismo *commit*. El `.json` es el que lee la página; el PDF es solo la ficha para consulta y auditoría.
+- La ficha PDF usa un formato A4 con encabezado y numeración por página. Separa la falla reportada, el informe técnico, las firmas y la trazabilidad. Presenta las mediciones de seguridad eléctrica, los repuestos y los tiempos en tablas, con enlaces a los certificados de calibración.
 - Cada etapa genera un solo *commit*, con un mensaje como `OT 0001: Asignada a tecnico1`. El historial de *commits* conserva las versiones anteriores.
 - El traslado a `OT's cerradas` se hace en el mismo *commit* de cierre.
 - Si otro navegador guardó antes, se vuelven a leer los datos y se reintenta; no se sobrescriben cambios ajenos. Dos OT nunca comparten número.
@@ -615,7 +616,7 @@ Pega el token únicamente en el panel **GitHub** del CMMS. Si se expone en un ch
   *Listo cuando:* jefatura confirma la declaración y firma, el sistema vuelve a validar el informe y la OT queda *Por recepcionar*.
 - [x] **Fase 6 – Recepción conforme y cierre:** vista "Por recepcionar", conforme o no conforme, cierre y tiempos por etapa en el detalle. El autor verificó ambos recorridos y confirmó que la recepción conforme deja la OT **Cerrada**.
   *Listo cuando:* la OT solo se cierra con recepción conforme, un no conforme la devuelve y las seis etapas suman el tiempo total.
-- [x] **Fase 7 – Historial en el repositorio:** conexión con clave, archivos por OT y traslado a `OT's cerradas`. Implementada y verificada con la API simulada. Pendiente de prueba con la rama real por el autor.
+- [x] **Fase 7 – Historial en el repositorio:** conexión con clave, archivos por OT y traslado a `OT's cerradas`. Verificada con la API simulada. El autor confirmó el guardado del PDF en la rama real con la OT 0017 cerrada.
   *Listo cuando:* una OT creada en un navegador se ve en otro, su ficha cambia en cada etapa y al cerrarse cambia de carpeta.
 - [ ] **Fase 8 – Repuestos y contratos.**
   *Listo cuando:* cerrar una OT descuenta existencias y la jefatura ve la vigencia de cada contrato.

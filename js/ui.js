@@ -196,7 +196,7 @@ function resumenSeguridad(seguridad, instrumentos) {
       ['Norma', seguridad.norma], ['Clase de protección', seguridad.clase], ['Parte aplicada', seguridad.parteAplicada],
       ...(seguridad.clase === 'Clase I' ? [['Cable desmontable', seguridad.cableDesmontable ? 'Sí' : 'No']] : []),
       ...Object.entries(seguridadElectrica.config.inspeccion).map(([campo, nombre]) => [nombre, seguridad.inspeccion?.[campo]]),
-      ['Instrumento de medición', instrumento?.nombre ?? 'Sin información'],
+      ['Analizador utilizado', instrumento?.nombre ?? 'Sin información'],
       ['N° de certificado', instrumento?.numeroCertificado]
     );
   }

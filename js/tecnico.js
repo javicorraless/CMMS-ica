@@ -109,7 +109,7 @@ function camposInstrumento(fila, datos, nombreCatalogo) {
   });
 }
 
-function formularioSeguridad(guardada, leerInstrumentos) {
+function formularioSeguridad(guardada, leerInstrumentos, registroInstrumentos) {
   const { config, filas, evaluar } = seguridadElectrica;
   const inicial = guardada && typeof guardada === 'object' ? guardada : {
     aplica: ['Sí Aplica', 'Aprobada', 'Rechazada'].includes(guardada) ? true
@@ -143,8 +143,8 @@ function formularioSeguridad(guardada, leerInstrumentos) {
   const referencia = elemento('p', 'Valores de referencia de la IEC 60601-1; confirmar con la edición vigente.',
     'small text-body-secondary');
   const instrumentos = elemento('div');
-  const instrumento = campoTecnico(instrumentos, ['instrumentoId', 'Instrumento', []]);
-  const aviso = elemento('p', 'Agrega primero un equipo de verificación', 'alert alert-warning mt-2');
+  const instrumento = campoTecnico(instrumentos, ['instrumentoId', 'Analizador utilizado', []]);
+  const aviso = elemento('p', 'Registra el analizador de seguridad eléctrica para seleccionarlo.', 'alert alert-warning mt-2');
   instrumentos.append(aviso);
   const resultado = elemento('output', undefined, 'fw-semibold');
   resultado.setAttribute('aria-live', 'polite');
@@ -154,7 +154,7 @@ function formularioSeguridad(guardada, leerInstrumentos) {
     elemento('h5', 'Norma y clasificación', 'h6 mt-3'), clasificacion,
     elemento('h5', 'Inspección visual', 'h6 mt-3'), visual,
     elemento('h5', 'Mediciones', 'h6 mt-3'), tablaAdaptable, referencia,
-    elemento('h5', 'Instrumento de medición', 'h6 mt-3'), instrumentos
+    elemento('h5', 'Analizador de seguridad eléctrica', 'h6 mt-3'), registroInstrumentos, instrumentos
   );
   bloque.append(aplicables, elemento('h5', 'Resultado de seguridad eléctrica', 'h6 mt-3'), resultado, observaciones);
   let mediciones = [];
@@ -241,12 +241,14 @@ function formularioSeguridad(guardada, leerInstrumentos) {
   mostrarBloques();
   mostrarFilas(inicial.mediciones);
   return {
-    bloque, leer, actualizarInstrumentos,
+    bloque, leer, actualizarInstrumentos, aplica: () => aplica.value === 'Sí',
     sinInstrumentos: () => aplica.value === 'Sí' && instrumento.disabled
   };
 }
 
-function formularioInforme(ot, catalogo, catalogoPruebas, tecnicos, guardar) {
+const mensajeBorradorGuardado = 'Borrador guardado.';
+
+function formularioInforme(ot, catalogo, catalogoPruebas, tecnicos, guardar, borradorGuardado, cerrarDetalle) {
   const primerInicio = ot.historial.find(paso => paso.estadoNuevo === 'En proceso')?.fecha ?? ot.fechaApertura;
   const borrador = { ...(ot.borradorInforme ?? { fechaInicio: fechaHoraLocalInforme(primerInicio) }) };
   for (const campo of ['fechaInicio', 'fechaTermino']) {
@@ -372,14 +374,19 @@ function formularioInforme(ot, catalogo, catalogoPruebas, tecnicos, guardar) {
 
   const equiposAnteriores = equiposGuardados.filter(equipo => equipo.indicePrueba == null &&
     (equipo.adjuntoId || informeTecnico.camposEquipo.some(([campo]) => equipo[campo])));
-  const equipos = grupoInforme('Equipos de verificación', 'equipo de verificación',
-    equiposAnteriores, camposInstrumento);
+  const nombreAnalizador = 'Analizador de seguridad eléctrica';
+  const equiposSeguridad = grupoInforme(null, 'analizador',
+    equiposAnteriores, (fila, datos) => camposInstrumento(fila, datos, nombreAnalizador), nombreAnalizador);
   function leerPruebas() {
     return pruebasCatalogo.leer().filter(item => item.datos.prueba);
   }
   function leerEquipos(pruebas = leerPruebas()) {
+    const analizadores = seguridad.aplica() ? equiposSeguridad.leer().map((item, indice) => ({
+      ...item, valores: { ...item.valores, nombre: `${nombreAnalizador} ${indice + 1}` }
+    })) : [];
     return pruebas.flatMap(({ instrumentos }, indicePrueba) =>
-      instrumentos.map(item => ({ ...item, valores: { ...item.valores, indicePrueba } }))).concat(equipos.leer());
+      instrumentos.map(item => ({ ...item, valores: { ...item.valores, indicePrueba } })))
+      .concat(analizadores);
   }
 
   const repuestos = grupoInforme('Registro de repuestos', 'repuesto', borrador.repuestos ?? [], (fila, datos) => {
@@ -417,7 +424,7 @@ function formularioInforme(ot, catalogo, catalogoPruebas, tecnicos, guardar) {
   const observaciones = controles.observaciones.closest('label');
   controles.observaciones.rows = 4;
   const seguridad = formularioSeguridad(borrador.seguridadElectrica,
-    () => leerEquipos().map(item => item.valores));
+    () => leerEquipos().map(item => item.valores), equiposSeguridad.bloque);
   formulario.append(
     seccionOT('2. Diagnóstico técnico', diagnostico),
     seccionOT('3. Trabajos realizados', trabajos.bloque),
@@ -425,11 +432,13 @@ function formularioInforme(ot, catalogo, catalogoPruebas, tecnicos, guardar) {
     seccionOT('5. Verificación técnica y Seguridad',
       elemento('h4', 'Pruebas funcionales realizadas', 'h6 mb-3'),
       ...(pruebasDisponibles.size ? [pruebasCatalogo.bloque] : []),
-      equipos.bloque, elemento('h4', 'Seguridad eléctrica', 'h6 mb-3'), seguridad.bloque),
+      elemento('h4', 'Seguridad eléctrica', 'h6 mb-3'), seguridad.bloque),
     seccionOT('6. Tiempo de intervención', tiempos),
     seccionOT('7. Veredicto', veredicto, observaciones)
   );
-  const acciones = elemento('div', undefined, 'd-flex flex-wrap justify-content-end gap-2');
+  const acciones = elemento('div', undefined, 'd-flex flex-wrap justify-content-between gap-2');
+  const cerrarInforme = botonTecnico('Cerrar detalle', 'btn-outline-secondary align-self-start');
+  cerrarInforme.addEventListener('click', cerrarDetalle);
   const borradorBoton = botonTecnico('Guardar borrador');
   const enviar = botonTecnico('Enviar a aprobación', 'btn-primary');
   enviar.type = 'submit';
@@ -440,8 +449,17 @@ function formularioInforme(ot, catalogo, catalogoPruebas, tecnicos, guardar) {
   formulario.addEventListener('input', actualizarEnvio);
   formulario.addEventListener('change', actualizarEnvio);
   actualizarEnvio();
-  acciones.append(borradorBoton, enviar);
-  formulario.append(acciones);
+  const accionesInforme = elemento('div', undefined, 'd-flex flex-wrap justify-content-end gap-2 ms-auto');
+  const confirmacion = elemento('p', mensajeBorradorGuardado, 'small text-success text-end mb-2');
+  confirmacion.hidden = !borradorGuardado;
+  function limpiarConfirmacion() {
+    confirmacion.hidden = true;
+  }
+  formulario.addEventListener('input', limpiarConfirmacion);
+  formulario.addEventListener('change', limpiarConfirmacion);
+  accionesInforme.append(borradorBoton, enviar);
+  acciones.append(cerrarInforme, accionesInforme);
+  formulario.append(confirmacion, acciones);
 
   function datosInforme() {
     const pruebas = leerPruebas();
@@ -558,7 +576,7 @@ async function prepararTecnico() {
         const actualizada = await store.actualizarOT(ot.id, {
           longitud: ot.historial.length, fecha: ot.historial.at(-1)?.fecha, revisionInforme: ot.revisionInforme
         }, accion, datos);
-        abrirDetalle(actualizada, accion === 'guardarBorrador' ? 'Borrador guardado.'
+        abrirDetalle(actualizada, accion === 'guardarBorrador' ? mensajeBorradorGuardado
           : accion === 'enviarInforme' ? 'Informe enviado a aprobación.' : 'Estado actualizado.');
         await actualizar().catch(mostrarError);
       } catch (error) {
@@ -595,9 +613,12 @@ async function prepararTecnico() {
     if (['En proceso', 'En espera'].includes(ot.estado)) {
       const catalogo = inventario.repuestos.filter(item => item.compatibilidad.split(';')
         .some(modelo => modelo.trim() === equipo.modelo));
-      contenido.append(formularioInforme(ot, catalogo, pruebasPorFamilia.get(equipo.familia), tecnicos, guardar));
+      contenido.append(formularioInforme(ot, catalogo, pruebasPorFamilia.get(equipo.familia), tecnicos, guardar,
+        mensaje === mensajeBorradorGuardado, () => cerrar.click()));
     } else if (ot.informe) {
-      contenido.append(resumenInforme(ot.informe, usuarios));
+      const cerrarInforme = botonTecnico('Cerrar detalle', 'btn-outline-secondary align-self-start');
+      cerrarInforme.addEventListener('click', () => cerrar.click());
+      contenido.append(resumenInforme(ot.informe, usuarios), cerrarInforme);
     }
     if (!dialogo.open) dialogo.showModal();
   }

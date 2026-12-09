@@ -1,39 +1,120 @@
 function generarFichaPDF(ot, inventario, anteriores, usuarios, enlaceAdjunto) {
   if (!window.jspdf?.jsPDF) throw new Error('No se pudo cargar la biblioteca PDF. Recarga antes de guardar en GitHub.');
-  const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true });
+  const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true, putOnlyUsedFonts: true });
   const equipo = inventario.equipos.find(item => item.idActivo === ot.idActivo);
   const contrato = inventario.contratos.find(item => item.idContrato === equipo.idContrato);
   const nombres = new Map(usuarios.map(usuario => [usuario.id, usuario.nombre]));
-  const fecha = valor => valor ? new Date(valor).toLocaleString('es-CL') : 'Sin registro';
+  const fecha = valor => valor ? new Date(valor).toLocaleString('es-CL', { hour12: false }) : 'Sin registro';
   const clp = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' });
   const duracion = ms => `${Math.floor(ms / 86400000)} d ${Math.floor(ms / 3600000) % 24} h ${Math.floor(ms / 60000) % 60} min`;
-  let y = 17;
+  const margen = 15;
+  const ancho = 180;
+  const fondo = 278;
+  const azul = '#183554';
+  const tinta = '#243548';
+  let y;
+  let numeroSeccion = 0;
 
-  function espacio(alto) {
-    if (y + alto > 282) {
-      pdf.addPage();
-      y = 17;
-    }
+  function iniciarPagina() {
+    pdf.setFillColor(azul);
+    pdf.rect(0, 0, 210, 26, 'F');
+    pdf.setTextColor('#ffffff');
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(15);
+    pdf.text(`Orden de trabajo · ${ot.folio}`, margen, 12);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(10);
+    pdf.text('Hospital San Gabriel · Mantenimiento correctivo', margen, 19);
+    pdf.text(ot.estado, 195, 12, { align: 'right' });
+    pdf.setTextColor(tinta);
+    y = 33;
   }
 
-  function lineas(texto, tamaño = 10, negrita = false) {
+  function espacio(alto) {
+    if (y + alto <= fondo) return;
+    pdf.addPage();
+    iniciarPagina();
+  }
+
+  function texto(valor) {
+    return valor == null || valor === '' ? 'Sin registro' : String(valor);
+  }
+
+  function estilo(tamaño, negrita = false, color = tinta) {
     pdf.setFont('helvetica', negrita ? 'bold' : 'normal');
     pdf.setFontSize(tamaño);
-    for (const linea of pdf.splitTextToSize(String(texto), 180)) {
-      espacio(5);
-      pdf.text(linea, 15, y);
-      y += 5;
-    }
+    pdf.setTextColor(color);
   }
 
   function seccion(titulo) {
-    espacio(15);
-    y += 4;
-    lineas(titulo, 12, true);
+    espacio(24);
+    y += 3;
+    pdf.setFillColor('#e6edf5');
+    pdf.rect(margen, y, ancho, 9, 'F');
+    estilo(11, true, azul);
+    pdf.text(`${++numeroSeccion}. ${titulo}`, margen + 3, y + 6);
+    y += 11;
+  }
+
+  function subtitulo(titulo) {
+    espacio(25);
+    estilo(10, true, azul);
+    pdf.text(titulo, margen, y + 5);
+    y += 8;
   }
 
   function campo(etiqueta, valor) {
-    lineas(`${etiqueta}: ${valor === null || valor === undefined || valor === '' ? 'Sin registro' : valor}`);
+    estilo(9, true);
+    const rotulo = pdf.splitTextToSize(etiqueta, 44);
+    estilo(9);
+    const contenido = pdf.splitTextToSize(texto(valor), 130);
+    const cantidad = Math.max(rotulo.length, contenido.length);
+    espacio(4 * Math.min(cantidad, 3) + 2);
+    for (let indice = 0; indice < cantidad; indice++) {
+      espacio(4);
+      estilo(9, true);
+      if (rotulo[indice]) pdf.text(rotulo[indice], margen, y + 3);
+      estilo(9);
+      if (contenido[indice]) pdf.text(contenido[indice], margen + 48, y + 3);
+      y += 4;
+    }
+    y += 1.5;
+  }
+
+  function tabla(columnas, filas) {
+    function imprimir(celdas, alto, cabecera, sombreada) {
+      pdf.setFillColor(cabecera ? azul : sombreada ? '#f0f4f8' : '#ffffff');
+      pdf.rect(margen, y, ancho, alto, 'F');
+      estilo(8.5, cabecera, cabecera ? '#ffffff' : tinta);
+      let x = margen;
+      columnas.forEach(([, anchoColumna], indice) => {
+        if (celdas[indice].length) pdf.text(celdas[indice], x + 2, y + 4, { lineHeightFactor: 1.25 });
+        x += anchoColumna;
+      });
+      y += alto;
+    }
+    estilo(8.5, true);
+    const etiquetas = columnas.map(([titulo, anchoColumna]) => pdf.splitTextToSize(titulo, anchoColumna - 4));
+    const altoCabecera = 4 + 4 * Math.max(...etiquetas.map(lineas => lineas.length));
+    espacio(altoCabecera + 8);
+    imprimir(etiquetas, altoCabecera, true);
+    filas.forEach((fila, indice) => {
+      estilo(8.5);
+      const celdas = fila.map((valor, columna) => pdf.splitTextToSize(texto(valor), columnas[columna][1] - 4));
+      const cantidad = Math.max(...celdas.map(lineas => lineas.length));
+      for (let inicio = 0; inicio < cantidad;) {
+        const altoMinimo = 4 + 4 * Math.min(cantidad - inicio, 3);
+        if (y + altoMinimo > fondo) {
+          espacio(altoMinimo);
+          imprimir(etiquetas, altoCabecera, true);
+        }
+        const disponibles = Math.floor((fondo - y - 4) / 4);
+        const fin = Math.min(inicio + disponibles, cantidad);
+        imprimir(celdas.map(lineas => lineas.slice(inicio, fin)), 4 + (fin - inicio) * 4, false, indice % 2 === 0);
+        inicio = fin;
+      }
+    });
+    y += 3;
   }
 
   function firma(registro) {
@@ -41,20 +122,17 @@ function generarFichaPDF(ot, inventario, anteriores, usuarios, enlaceAdjunto) {
     espacio(30);
     const tamaño = pdf.getImageProperties(registro.imagen);
     const factor = Math.min(72 / tamaño.width, 26 / tamaño.height);
-    pdf.addImage(registro.imagen, 'PNG', 15, y, tamaño.width * factor, tamaño.height * factor);
+    pdf.addImage(registro.imagen, 'PNG', margen + 48, y, tamaño.width * factor, tamaño.height * factor);
     y += tamaño.height * factor + 5;
   }
 
-  lineas(`${ot.folio} | ${ot.estado}`, 17, true);
-  lineas('Hospital San Gabriel · Mantenimiento correctivo', 11);
+  iniciarPagina();
   seccion('Solicitud y equipo');
   campo('Apertura', fecha(ot.fechaApertura));
   campo('Solicitante', nombres.get(ot.solicitanteId));
   campo('Servicio', equipo.servicio);
   campo('Equipo', `${equipo.nombre} · ${equipo.marca} ${equipo.modelo} · Serie ${equipo.serie}`);
   campo('Activo y criticidad', `${equipo.idActivo} · ${equipo.criticidad}`);
-  campo('Falla', ot.falla);
-  campo('Comentario', ot.comentario);
   campo('Prioridad', ot.prioridad);
   campo('Condición de uso', ot.condicionUso);
   campo('Indicaciones de uso', ot.indicacionesUso);
@@ -68,52 +146,80 @@ function generarFichaPDF(ot, inventario, anteriores, usuarios, enlaceAdjunto) {
     .map(item => `${item.folio}: ${item.falla} (${item.informe?.veredicto ?? item.estado})`);
   campo('Antecedentes', antecedentes.length ? antecedentes.join(' · ') : 'Sin OT anteriores');
 
+  seccion('Falla reportada por el usuario');
+  campo('Falla', ot.falla);
+  campo('Comentario del servicio', ot.comentario);
+
   if (ot.informe) {
     const informe = ot.informe;
     seccion('Informe técnico');
     campo('Diagnóstico', informe.diagnostico);
     campo('Causa', [informe.causa, informe.detalleCausa].filter(Boolean).join(' · '));
+    if (informe.trabajos?.length || informe.tareas) subtitulo('Trabajos realizados');
     for (const trabajo of informe.trabajos ?? []) campo('Trabajo', `${trabajo.descripcion} · ${nombres.get(trabajo.ejecutadoPor) ?? trabajo.ejecutadoPor}`);
     if (informe.tareas) campo('Tareas', informe.tareas);
-    for (const repuesto of informe.repuestos ?? []) campo('Repuesto', `${repuesto.codigo} · ${repuesto.nombre} × ${repuesto.cantidad} · ${clp.format(repuesto.costo)}`);
+    if (informe.repuestos?.length) {
+      subtitulo('Materiales y repuestos utilizados');
+      tabla([['Código', 35], ['Repuesto', 90], ['Cantidad', 22], ['Costo', 33]],
+        informe.repuestos.map(item => [item.codigo, item.nombre, item.cantidad, clp.format(item.costo)]));
+    }
     if (informe.costos?.repuestos != null) campo('Total de repuestos', clp.format(informe.costos.repuestos));
-    for (const prueba of informe.pruebasCatalogo ?? []) {
-      campo('Prueba', prueba.prueba);
+    for (const [indice, prueba] of (informe.pruebasCatalogo ?? []).entries()) {
+      subtitulo(`Prueba funcional ${indice + 1}`);
+      campo('Prueba de verificación', prueba.prueba);
       campo('Simulador o material', prueba.material);
-      campo('Criterio y referencia', [prueba.valores, prueba.referencia].filter(Boolean).join(' · '));
+      if (prueba.valores) campo('Criterio', prueba.valores);
+      if (prueba.referencia) campo('Referencia', prueba.referencia);
       campo('Resultado medido', prueba.resultadoMedido);
       campo('Cumplimiento', prueba.cumplimiento);
     }
     if (informe.pruebas) campo('Pruebas funcionales', informe.pruebas);
     const seguridad = informe.seguridadElectrica;
     if (seguridad && typeof seguridad === 'object') {
-      campo('Seguridad eléctrica', [seguridad.norma, seguridad.resultado, seguridad.clase, seguridad.parteAplicada].filter(Boolean).join(' · '));
+      subtitulo('Seguridad eléctrica');
+      campo('Resultado', seguridad.resultado);
+      if (seguridad.aplica !== false) {
+        campo('Norma y clasificación', [seguridad.norma, seguridad.clase, seguridad.parteAplicada].filter(Boolean).join(' · '));
+      }
       if (seguridad.motivo) campo('Motivo', seguridad.motivo);
       for (const [clave, valor] of Object.entries(seguridad.inspeccion ?? {})) campo(seguridadElectrica.config.inspeccion[clave], valor);
-      for (const medida of seguridad.mediciones ?? []) campo(medida.parametro,
-        `${medida.condicion} · ${medida.medido} ${medida.unidad} · límite ${medida.limite} · ${medida.cumple ? 'Cumple' : 'No cumple'}`);
+      if (seguridad.mediciones?.length) {
+        tabla([['Parámetro', 54], ['Condición', 43], ['Medido', 25], ['Límite', 25], ['Resultado', 33]],
+          seguridad.mediciones.map(medida => {
+            const unidad = medida.unidad === 'Ω' ? 'ohm' : medida.unidad;
+            return [medida.parametro, medida.condicion, `${texto(medida.medido)} ${unidad}`,
+              `${texto(medida.limite)} ${unidad}`,
+              medida.cumple == null ? 'Sin registro' : medida.cumple ? 'Cumple' : 'No cumple'];
+          }));
+      }
       if (seguridad.observaciones) campo('Observaciones de seguridad', seguridad.observaciones);
       if (seguridad.cableDesmontable != null) campo('Cable desmontable', seguridad.cableDesmontable ? 'Sí' : 'No');
-      if (seguridad.instrumentoId) campo('Instrumento de seguridad',
-        informe.equipoVerificacion.find(item => item.id === seguridad.instrumentoId)?.nombre);
+      if (seguridad.instrumentoId) campo('Analizador utilizado',
+        informe.equipoVerificacion?.find(item => item.id === seguridad.instrumentoId)?.nombre);
     } else if (seguridad) campo('Seguridad eléctrica', seguridad);
+    if (informe.equipoVerificacion?.length) subtitulo('Instrumentos y certificados de calibración');
     for (const instrumento of informe.equipoVerificacion ?? []) {
       campo('Instrumento', `${instrumento.nombre} · ${instrumento.marca} ${instrumento.modelo} · Serie ${instrumento.serie}`);
       campo('Calibración', `${instrumento.numeroCertificado} · ${instrumento.fechaCalibracion} a ${instrumento.vencimientoCalibracion}`);
-      const adjunto = ot.adjuntosRepositorio.find(item => item.id === instrumento.adjuntoId);
+      const adjunto = ot.adjuntosRepositorio?.find(item => item.id === instrumento.adjuntoId);
       if (adjunto) {
         espacio(7);
-        pdf.textWithLink('Abrir certificado de calibración en GitHub', 15, y, { url: enlaceAdjunto(adjunto) });
+        estilo(9, false, '#235987');
+        pdf.textWithLink('Abrir certificado de calibración en GitHub', margen + 48, y + 3, { url: enlaceAdjunto(adjunto) });
         y += 5;
       }
     }
-    campo('Intervalo de intervención', `${fecha(informe.fechaInicio)} a ${fecha(informe.fechaTermino)}`);
+    subtitulo('Tiempo de intervención');
+    campo('Inicio', fecha(informe.fechaInicio));
+    campo('Término', fecha(informe.fechaTermino));
     campo('Horas-hombre', informe.horasHombre);
+    subtitulo('Veredicto');
     campo('Veredicto', informe.veredicto);
     campo('Observaciones', informe.observaciones);
   }
 
   for (const registro of ot.liberaciones ?? []) {
+    espacio(76);
     seccion('Liberación firmada');
     campo('Jefatura', registro.nombre);
     campo('Fecha', fecha(registro.fecha));
@@ -121,22 +227,39 @@ function generarFichaPDF(ot, inventario, anteriores, usuarios, enlaceAdjunto) {
     firma(registro);
   }
   for (const registro of ot.recepciones ?? []) {
+    espacio(66);
     seccion(registro.conforme ? 'Recepción conforme' : 'Recepción no conforme');
     campo('Fecha y receptor', `${fecha(registro.fecha)} · ${registro.nombreReceptor} · ${registro.cargo}`);
     if (registro.comentario) campo('Motivo', registro.comentario);
     firma(registro);
   }
+  espacio(30);
   seccion('Historial y tiempos por etapa');
-  for (const paso of ot.historial) lineas([
-    fecha(paso.fecha), nombres.get(paso.usuarioId), paso.accion, paso.estadoNuevo,
-    paso.responsableId && nombres.get(paso.responsableId), paso.prioridad, paso.condicionUso,
-    paso.motivoDevolucion, paso.motivoEspera, paso.comentario, paso.indicacionesUso
-  ].filter(Boolean).join(' · '));
+  const acciones = { abrir: 'Apertura', asignar: 'Asignación', iniciar: 'Inicio', enviarInforme: 'Envío a aprobación',
+    liberar: 'Liberación', recepcionar: 'Recepción', devolver: 'Devolución', esperar: 'En espera',
+    reanudar: 'Reanudación', condicion: 'Condición de uso' };
+  if (ot.historial.length) tabla([['Fecha y hora', 40], ['Usuario', 38], ['Movimiento y detalle', 102]],
+    ot.historial.map(paso => [
+      fecha(paso.fecha), nombres.get(paso.usuarioId) ?? paso.usuarioId,
+      [acciones[paso.accion] ?? paso.accion, paso.estadoNuevo, nombres.get(paso.responsableId),
+        paso.prioridad, paso.condicionUso, paso.motivoDevolucion, paso.motivoEspera,
+        paso.comentario, paso.indicacionesUso].filter(Boolean).join(' · ')
+    ]));
   const tiempos = workflow.tiemposPorEstado(ot);
   const etapas = { Abierta: 'Asignación', Asignada: 'Inicio', 'En proceso': 'Trabajo', 'En espera': 'Espera',
     'Por aprobar': 'Aprobación', 'Por recepcionar': 'Recepción' };
-  for (const [estado, titulo] of Object.entries(etapas)) campo(titulo, duracion(tiempos[estado] ?? 0));
+  tabla([['Etapa', 110], ['Duración', 70]], Object.entries(etapas)
+    .map(([estado, titulo]) => [titulo, duracion(tiempos[estado] ?? 0)]));
   campo(ot.fechaCierre ? 'Tiempo total' : 'Tiempo transcurrido', duracion(Object.values(tiempos).reduce((suma, ms) => suma + ms, 0)));
   if (ot.fechaCierre) campo('Cierre', fecha(ot.fechaCierre));
+  const paginas = pdf.getNumberOfPages();
+  for (let pagina = 1; pagina <= paginas; pagina++) {
+    pdf.setPage(pagina);
+    pdf.setDrawColor('#c6d3e1');
+    pdf.line(margen, 284, margen + ancho, 284);
+    estilo(8);
+    pdf.text(ot.folio, margen, 289);
+    pdf.text(`Página ${pagina} de ${paginas}`, margen + ancho, 289, { align: 'right' });
+  }
   return new Uint8Array(pdf.output('arraybuffer'));
 }
