@@ -317,7 +317,7 @@ Los límites configurados son referencias del ejercicio académico. La impedanci
 1. La jefatura ve el informe, los adjuntos y un resumen de las verificaciones automáticas del sistema (calibración vigente, seguridad eléctrica y coherencia del veredicto). Como el sistema no deja enviar informes incompletos, no hay lista de pendientes.
 2. Si, a su criterio, se requieren más pruebas, o no comparte el veredicto, devuelve la OT con un motivo y un comentario que indique qué hacer. La OT vuelve a **En proceso** y el técnico puede corregirla conservando sus adjuntos.
 3. Si está todo, confirma la declaración *"Revisé el informe y su documentación, y valido el veredicto sobre el uso clínico del equipo"*. Si no comparte el veredicto, devuelve la OT.
-4. **Firma** dibujando en pantalla (mouse o dedo).
+4. **Firma** dibujando en el recuadro de firma.
 5. La OT pasa a **Por recepcionar**, queda registrada la fecha y hora de liberación y se notifica al servicio.
 
 Sin la declaración y la firma no se puede liberar.
@@ -573,7 +573,7 @@ config/
 ├── jefe.html           # Vista jefatura UIC
 ├── tecnico.html        # Vista técnico
 ├── data/                # (rama main)
-│   └── inventario.xlsx # Equipos, contratos y repuestos
+│   └── inventario.xlsx # Equipos, contratos, repuestos y pruebas de verificación por familia
 ├── css/
 │   └── styles.css
 ├── js/
@@ -615,7 +615,7 @@ config/
   *Listo cuando:* cerrar una OT descuenta existencias y la jefatura ve la vigencia de cada contrato.
 - [ ] **Fase 9 – Dashboard de tiempos e indicadores** (deseable, si el tiempo alcanza).
   *Listo cuando:* muestra la etapa con mayor demora, las causas de espera y el cumplimiento.
-- [ ] **Fase 10 – Cierre del proyecto:** carga de OT de demostración, diseño adaptable a celular, pruebas y publicación.
+- [ ] **Fase 10 – Cierre del proyecto:** carga de OT de demostración, pruebas y publicación.
   *Listo cuando:* el guion de demostración funciona completo en la página publicada.
 
 ## 12. Guion de demostración
