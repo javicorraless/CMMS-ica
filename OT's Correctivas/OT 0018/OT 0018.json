@@ -8,7 +8,7 @@
   "comentario": "",
   "condicionUso": "Pendiente de evaluación",
   "prioridad": "Alta",
-  "estado": "Abierta",
+  "estado": "Con proveedor",
   "limiteInicio": "2026-12-09T05:12:07.461Z",
   "limiteCierre": "2026-12-10T03:12:07.461Z",
   "enGarantia": true,
@@ -21,11 +21,36 @@
       "estadoNuevo": "Abierta",
       "motivoEspera": null,
       "comentario": ""
+    },
+    {
+      "fecha": "2026-12-09T20:12:09.959Z",
+      "usuarioId": "jefe",
+      "estadoAnterior": "Abierta",
+      "estadoNuevo": "Con proveedor",
+      "motivoEspera": null,
+      "comentario": "no suena la alarma pero si se prende el led.",
+      "accion": "proveedorACargo"
     }
   ],
   "informe": null,
   "liberaciones": [],
   "recepciones": [],
   "fechaCierre": null,
-  "adjuntosRepositorio": []
+  "adjuntosRepositorio": [],
+  "coberturaProveedor": {
+    "garantia": true,
+    "contrato": true
+  },
+  "gestionesProveedor": [
+    {
+      "tipo": "A cargo",
+      "fecha": "2026-12-09T20:12:09.959Z",
+      "usuarioId": "jefe",
+      "proveedor": "Philips Healthcare",
+      "contacto": "soporte.philips-healthcare@example.com",
+      "comentario": "no suena la alarma pero si se prende el led."
+    }
+  ],
+  "informeProveedor": null,
+  "indicacionesUso": ""
 }
