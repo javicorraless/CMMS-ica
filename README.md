@@ -25,7 +25,7 @@ Liberación y cierre son hitos distintos. Cada etapa se cronometra por separado,
 - **Bootstrap 5** y Bootstrap Icons desde CDN.
 - **SheetJS** desde CDN, para leer el Excel.
 - **jsPDF** desde CDN, para generar la ficha en PDF de cada OT.
-- Datos maestros en `data/inventario.xlsx` y cuentas de prueba en `js/seed.js`. La carga de OT de demostración queda para la Fase 10.
+- Datos maestros en `data/inventario.xlsx` y cuentas de prueba en `js/seed.js`. La carga de OT de demostración queda para la Fase 11.
 - Historial de OT en el propio repositorio (rama `datos`), mediante la **API REST de GitHub** (sección 9.4).
 - Borradores y modo sin conexión en `localStorage` e `IndexedDB`.
 - Sesión en `sessionStorage`, para abrir un rol distinto en cada pestaña.
@@ -71,6 +71,8 @@ La pantalla de inicio muestra estos usuarios para facilitar la evaluación.
 | Prioridad | Sistema | Criticidad del activo en el inventario |
 | Condición de uso | Jefatura | Evalúa y decide si puede usarse con precaución |
 | Responsable | Jefatura | Asigna un técnico |
+| Gestión con el proveedor (equipo con garantía o contrato vigente) | Jefatura | Entrega la OT al proveedor o registra que no cubre |
+| Informe del proveedor | Jefatura | Registra el informe y el documento que entrega el proveedor |
 | Tareas, repuestos, resultado y certificado de calibración | Técnico | Informe de mantenimiento correctivo |
 | Aprobación, firma y liberación | Jefatura | Revisa la documentación y firma |
 | Recepción conforme y cierre | Servicio clínico | Confirma que recibe el equipo y firma |
@@ -160,8 +162,10 @@ Listas aprobadas para las familias del inventario:
 - **Contratos:** módulo de la sección 4.7.
 - **Repuestos:** catálogo, existencias, movimientos y registro de entradas.
 - Enviar notificaciones manuales al Centro de Endoscopía, asociadas a una OT.
-- El detalle de una OT activa de un equipo con garantía vigente muestra el estado, la prioridad, la falla y el resto de la ficha habitual. **Asignar** o **Reasignar** queda visible y deshabilitado. Debajo aparece el aviso amarillo **"Este equipo está en garantía. Evaluar con proveedor"** y se abre **Contrato y SLA**, con el contacto del proveedor asociado. Si falta el contacto, se muestra el proveedor de compra cuando está registrado.
-- Si la garantía venció y el contrato sigue vigente, la asignación está disponible con el aviso **"Evaluar gestión con el proveedor"**.
+- **Equipos con cobertura del proveedor:** se considera que un equipo tiene cobertura del proveedor si su garantía está vigente o su contrato está *Vigente* o *Por vencer*. El flujo de la sección 5 se aplica a ellos.
+  - En el detalle de una OT *Abierta* de ese equipo, **Asignar**, **Reasignar** y los demás botones de gestión quedan visibles y deshabilitados.
+  - Arriba de los botones aparece el aviso amarillo **"Este equipo está en garantía. Evaluar con proveedor."** o, si solo tiene contrato, **"Este equipo tiene un contrato vigente. Evaluar con proveedor."** Se abre **Contrato y SLA** con el contacto del proveedor asociado; si falta, se muestra el proveedor de compra cuando está registrado.
+  - Debajo del aviso aparecen **El proveedor se hace cargo** y **El proveedor no cubre**. En una OT *Con proveedor* aparecen **Registrar informe del proveedor** y **El proveedor no interviene**.
 
 La jefatura **no abre OT ni da la recepción conforme**.
 
@@ -223,8 +227,14 @@ stateDiagram-v2
     state "En espera" as EnEspera
     state "Por aprobar" as PorAprobar
     state "Por recepcionar" as PorRecepcionar
+    state "Con proveedor" as ConProveedor
     [*] --> Abierta: Servicio solicita
-    Abierta --> Asignada: Jefatura asigna si la garantía no está vigente
+    Abierta --> Asignada: Jefatura asigna (con cobertura del proveedor, solo tras registrar que no cubre o no interviene)
+    Abierta --> ConProveedor: Jefatura entrega al proveedor
+    ConProveedor --> PorAprobar: Jefatura registra el informe del proveedor
+    ConProveedor --> Abierta: El proveedor no interviene
+    PorAprobar --> ConProveedor: Jefatura devuelve (OT del proveedor)
+    PorRecepcionar --> ConProveedor: Servicio declara no conforme (OT del proveedor)
     Abierta --> Anulada: Jefatura anula
     Asignada --> EnProceso: Técnico inicia
     Asignada --> Anulada: Jefatura anula
@@ -241,11 +251,47 @@ stateDiagram-v2
 
 Reglas:
 - Una **OT activa** es la que no está *Cerrada* ni *Anulada*.
-- El tiempo corre desde la apertura hasta la recepción conforme, incluidas las esperas, la aprobación y la recepción.
+- El tiempo corre desde la apertura hasta la recepción conforme, incluidas las esperas, el tiempo con el proveedor, la aprobación y la recepción.
 - Cada cambio de estado se registra en el historial (fecha, usuario, estado anterior, estado nuevo y comentario).
 - Cada cambio de estado genera una notificación al servicio solicitante. Asignar y devolver notifican además al técnico; abrir una OT, enviarla a aprobación y responder la recepción notifican a la jefatura. Una recepción no conforme notifica además al técnico.
 - Anular, poner en espera, devolver y declarar no conforme exigen un comentario.
 - Poner en espera exige elegir un motivo: **Repuesto** si falta una pieza para continuar, **Escalado a proveedor o servicio externo** si el caso ya se derivó, **Equipo no entregado por el servicio** si el equipo aún no está disponible para intervenir, u **Otro**. El comentario obligatorio deja constancia de lo que está pendiente.
+
+### Flujo con el proveedor (garantía o contrato vigente)
+
+Cuando el equipo tiene cobertura del proveedor, la jefatura decide primero quién interviene. Esa decisión es parte de la **Asignación**: se asigna a un proveedor o a un técnico interno. Mientras no se registre una decisión, la OT no se puede asignar.
+
+| Decisión | Dónde | Qué se registra | Resultado |
+|---|---|---|---|
+| **El proveedor se hace cargo** | OT *Abierta* | Persona del proveedor contactada (obligatorio), N° de caso (opcional) y comentario (opcional) | La OT pasa a **Con proveedor** |
+| **El proveedor no cubre** | OT *Abierta* | Motivo (*Falla fuera de la cobertura · Exclusión del contrato, por ejemplo desgaste o mal uso · Garantía no aplicable · Otro*), persona del proveedor consultada y comentario obligatorio | La OT sigue *Abierta* y **Asignar** queda habilitado, con el flujo interno de siempre |
+| **Registrar informe del proveedor** | OT *Con proveedor* | Informe del proveedor (más abajo) | La OT pasa a **Por aprobar** |
+| **El proveedor no interviene** | OT *Con proveedor* | Motivo y el documento del proveedor adjunto (obligatorio) | La OT vuelve a *Abierta* y **Asignar** queda habilitado |
+
+**Informe del proveedor** (lo registra la jefatura):
+
+| Campo | Obligatorio |
+|---|:---:|
+| N° de informe u orden de servicio del proveedor | ✔ |
+| Fecha de entrega del equipo | ✔ |
+| Trabajo realizado | ✔ |
+| Veredicto final: Operativo / Operativo con observaciones / Fuera de servicio / Propuesto para baja | ✔ |
+| Observaciones | — |
+| Documento del proveedor (JPG, PNG o PDF, hasta 2 MB) | ✔ |
+
+La fecha de entrega no puede ser anterior a la entrega de la OT al proveedor ni posterior a la fecha actual.
+
+Reglas:
+- Solo la jefatura registra estas decisiones. Se validan también en `js/workflow.js`, no solo en la interfaz.
+- Cada decisión queda en el historial y en `gestionesProveedor`, con usuario, fecha y hora. Los registros anteriores no se borran.
+- Si hay varias decisiones, vale la última: la asignación se habilita solo si la última es *El proveedor no cubre* o *El proveedor no interviene*.
+- Una OT *Con proveedor* no la ve ningún técnico. El equipo figura como "No usar" y la autorización de uso con precaución, si existía, termina al entregarla al proveedor.
+- En **Por aprobar**, la jefatura revisa el informe del proveedor y su documento, y firma y libera igual que en la sección 7.2. **Verificaciones del sistema** muestra: informe completo, documento adjunto y veredicto. Puede **devolver al proveedor** con motivo y comentario, y la OT vuelve a *Con proveedor*.
+- Si el servicio declara **no conforme** una OT del proveedor, la OT vuelve a *Con proveedor*.
+- Tras **El proveedor no cubre** o **El proveedor no interviene**, el técnico asignado ve en su OT que el proveedor no la cubre, con el motivo. En el informe confirma la cobertura como siempre.
+- No se anula una OT *Con proveedor*: si el proveedor no la atenderá, se usa **El proveedor no interviene**.
+- Para el plazo de inicio de la sección 6, entregar la OT al proveedor cuenta como iniciar la atención.
+- El servicio ve el estado **Con proveedor** y los avisos de disponibilidad habituales. No ve datos de garantía ni de contrato.
 
 ### Estado y liberación del equipo
 
@@ -255,6 +301,7 @@ Reglas:
 | OT *Abierta* o *Asignada*, jefatura autoriza uso con precaución | Operativo con falla | Usar con precaución, con sus indicaciones |
 | OT *Abierta* o *Asignada*, jefatura declara fuera de servicio | Fuera de servicio | No usar |
 | OT *En proceso* o *En espera* | En intervención | No usar |
+| OT *Con proveedor* | En intervención del proveedor | No usar |
 | OT *Por aprobar* | Pendiente de liberación | No usar: falta validación |
 | OT *Por recepcionar*, veredicto operativo (con o sin observaciones) | Liberado, pendiente de recepción | Liberado para entrega: falta recepción conforme |
 | OT *Por recepcionar*, veredicto fuera de servicio o baja | El del veredicto | No usar: falta recepción |
@@ -348,17 +395,20 @@ El sistema los calcula con las fechas del historial; nadie los digita.
 
 | Etapa | Cálculo | Gestión asociada |
 |---|---|---|
-| Asignación | Tiempo en *Abierta* | Jefatura |
+| Asignación | Suma de los periodos en *Abierta*, incluida la decisión sobre el proveedor | Jefatura |
 | Inicio | Tiempo en *Asignada* | Técnico |
 | Trabajo | Suma de los periodos en *En proceso* | Técnico |
 | Espera | Suma de los periodos en *En espera*, por tipo de motivo | Repuestos, proveedor, servicio u otro |
+| Proveedor | Suma de los periodos en *Con proveedor* | Proveedor |
 | Aprobación | Suma de los periodos en *Por aprobar* | Jefatura |
 | Recepción | Suma de los periodos en *Por recepcionar* | Servicio clínico |
-| **Total** | Recepción conforme − apertura | Suma de las seis etapas |
+| **Total** | Recepción conforme − apertura | Suma de las siete etapas |
 
 Hitos para auditoría, cada uno con fecha, hora y responsable: **apertura** (servicio), **liberación** (firma de la jefatura) y **cierre** (recepción conforme).
 
 - En una OT activa, la etapa actual se cuenta hasta el momento de la consulta.
+- Las etapas que no corresponden al camino de la OT quedan en cero. En una OT del proveedor, *Inicio*, *Trabajo* y *Espera* quedan en cero, porque ese tiempo lo gestiona el proveedor y no se mide por dentro: se mide una sola etapa, *Proveedor*.
+- La etapa *Proveedor* termina cuando la jefatura registra el informe del proveedor o que no interviene. La revisión y firma de la jefatura se cuentan aparte, en *Aprobación*.
 - Las devoluciones y recepciones no conformes suman tiempo a las etapas a las que la OT regresa y se cuentan aparte.
 - Las anotaciones que no cambian el estado (reasignación o cambio de prioridad) no cortan una etapa.
 - Se muestran en días, horas y minutos.
@@ -369,9 +419,10 @@ La **liberación vigente** es la firma de una OT *Por recepcionar* o *Cerrada*.
 
 | Indicador | Cálculo |
 |---|---|
-| Tiempo de respuesta | Primer paso a *En proceso* − apertura |
-| Tiempo de reparación | Etapa de trabajo |
-| MTTR | Promedio del tiempo de reparación de las OT cerradas |
+| Tiempo de respuesta | Primer paso a *En proceso* o *Con proveedor* − apertura |
+| Tiempo de reparación | Etapa de trabajo (OT gestionadas internamente) |
+| MTTR | Promedio del tiempo de reparación de las OT cerradas gestionadas internamente |
+| Tiempo del proveedor | Promedio de la etapa *Proveedor* en las OT cerradas que pasaron por el proveedor |
 | Tiempo hasta la liberación | Liberación vigente − apertura |
 | Tiempo de recepción | Etapa de recepción |
 | Tiempo total de la OT | Recepción conforme − apertura |
@@ -388,7 +439,7 @@ Los cumplimientos se muestran en total y por prioridad, sin contar las OT anulad
 ### 8.3 Dashboard de la jefatura (deseable, si el tiempo alcanza)
 
 1. **Resumen:** backlog, OT atrasadas, tiempo total promedio, MTTR y cumplimiento de liberación y de cierre.
-2. **¿Dónde se demoran las OT?** Promedio de las seis etapas en OT cerradas, en barras, destacando la mayor.
+2. **¿Dónde se demoran las OT?** Promedio de las siete etapas en OT cerradas, en barras, destacando la mayor.
 3. **Causas de espera:** horas acumuladas por tipo de motivo.
 4. **OT activas:** etapa actual, tiempo en ella, tiempo total y plazo, ordenadas por urgencia.
 5. **Cumplimiento por prioridad.**
@@ -485,27 +536,36 @@ movimiento   = { fecha, codigo, tipo, cantidad, idActivo, otId, usuarioId }
 ordenTrabajo = { id, folio, idActivo, solicitanteId, fechaApertura,
                  falla, comentario, condicionUso, prioridad, estado,
                  limiteInicio, limiteCierre, enGarantia, responsableId,
+                 coberturaProveedor, gestionesProveedor: [],
+                 informeProveedor: null,
                  historial: [], informe: null, liberaciones: [],
                  recepciones: [], fechaCierre: null }
 liberacion   = { usuarioId, nombre, fecha, imagen, declaracion }
 recepcion    = { usuarioId, nombreReceptor, cargo, fecha, conforme,
                  comentario, imagen }
+coberturaProveedor = { garantia, contrato }   // se calcula al abrir la OT
+gestionProveedor = { fecha, usuarioId, tipo, contacto, numeroCaso,
+                 motivo, comentario, adjuntoId, nombreArchivo }
+              // tipo: "A cargo" | "No cubre" | "No interviene" | "Devolución"
+informeProveedor = { numero, fechaEntrega, trabajo, veredicto,
+                 observaciones, adjuntoId, nombreArchivo }
 adjunto      = { id, otId, nombreArchivo, archivo }
-              // solo certificados de calibración
+              // certificados de calibración y documentos del proveedor
 historial    = { fecha, usuarioId, estadoAnterior, estadoNuevo,
                  motivoEspera, comentario }
 notificacion = { id, destinatarioId, otId, mensaje, fecha, leida }
 ```
 
+- `estado` de la OT incluye **Con proveedor**.
 - Folio: `OT 0001`, `OT 0002`, correlativo creciente que no se reutiliza.
 - Las notificaciones se generan desde el historial de cada OT; solo la marca de leída es local.
 - Fechas guardadas en formato ISO 8601 y mostradas como `dd-mm-aaaa hh:mm`.
 
 ### 9.3 Datos de demostración
 
-Durante el desarrollo, las OT se crean manualmente. Se guardan en el navegador o en la rama `datos` según el modo activo al abrirlas. La Fase 10 habilita la carga de ejemplos para la demostración.
+Durante el desarrollo, las OT se crean manualmente. Se guardan en el navegador o en la rama `datos` según el modo activo al abrirlas. La Fase 11 habilita la carga de ejemplos para la demostración.
 
-4 usuarios y al menos 10 OT, con historial, informes y adjuntos simulados coherentes. Incluir al menos 4 cerradas con recepción conforme y distintas duraciones por etapa, una fuera de plazo, una devuelta por jefatura, una en proceso por recepción no conforme y esperas por distintos motivos, incluido repuesto. Las fechas se calculan al generar los ejemplos. Los dos técnicos quedan disponibles y con distinta carga activa. Los ejemplos usan activos del Excel y omiten los que hayan salido del inventario. Los colonoscopios `ENDO-018` y `ENDO-020` quedan disponibles para las pruebas manuales del guion.
+4 usuarios y al menos 10 OT, con historial, informes y adjuntos simulados coherentes. Incluir al menos 4 cerradas con recepción conforme y distintas duraciones por etapa, una fuera de plazo, una devuelta por jefatura, una en proceso por recepción no conforme y esperas por distintos motivos, incluido repuesto, y al menos una del flujo con proveedor. Las fechas se calculan al generar los ejemplos. Los dos técnicos quedan disponibles y con distinta carga activa. Los ejemplos usan activos del Excel y omiten los que hayan salido del inventario. Los colonoscopios `ENDO-018` y `ENDO-020` quedan disponibles para las pruebas manuales del guion.
 
 Si la rama `datos` no tiene OT, se muestran localmente; la jefatura conectada puede guardarlas una sola vez en el repositorio.
 
@@ -518,7 +578,7 @@ OT's Correctivas/
 └── OT 0001/
     ├── OT 0001.pdf     # Ficha en PDF, se ve directamente en GitHub
     ├── OT 0001.json    # Los mismos datos, para la página
-    └── adjuntos/       # Certificados de calibración y firmas
+    └── adjuntos/       # Certificados de calibración, documentos del proveedor y firmas
 OT's cerradas/
 └── OT 0002/
 config/
@@ -531,7 +591,7 @@ config/
 | Momento | Qué ocurre en el repositorio |
 |---|---|
 | El servicio abre la OT | Se crea la carpeta en `OT's Correctivas` con el siguiente número |
-| Asignación, inicio, espera, informe, devolución, liberación o no conforme | Se sobrescriben los mismos archivos con la nueva etapa y sus datos |
+| Asignación, decisión sobre el proveedor, inicio, espera, informe, informe del proveedor, devolución, liberación o no conforme | Se sobrescriben los mismos archivos con la nueva etapa y sus datos |
 | Recepción conforme | La carpeta completa pasa a `OT's cerradas` |
 | Anulación | La carpeta pasa a `OT's cerradas`, marcada como *Anulada* |
 
@@ -546,6 +606,7 @@ config/
 | Garantía y contrato | En garantía (Sí / No); si es sí, proveedor y vencimiento; contrato asociado | Apertura |
 | Antecedentes | OT correctivas anteriores del equipo (número, fecha, falla y resultado) o "Sin OT anteriores" | Apertura |
 | Responsable | Técnico asignado y fecha | Asignación |
+| Gestión con el proveedor | Decisiones de la jefatura, persona contactada, motivo, informe del proveedor y enlace a su documento | Decisión sobre el proveedor |
 | Informe | Todos los campos de la sección 7.1 y enlaces a los adjuntos | Informe |
 | Liberación y recepción | Firmas, responsables, fechas y resultado | Liberación y recepción |
 | Trazabilidad | Historial completo y tiempos por etapa | Se completa en cada cambio |
@@ -618,19 +679,24 @@ Pega el token únicamente en el panel **GitHub** del CMMS. Si se expone en un ch
   *Listo cuando:* la OT solo se cierra con recepción conforme, un no conforme la devuelve y las seis etapas suman el tiempo total.
 - [x] **Fase 7 – Historial en el repositorio:** conexión con clave, archivos por OT y traslado a `OT's cerradas`. Verificada con la API simulada. El autor confirmó el guardado del PDF en la rama real con la OT 0017 cerrada.
   *Listo cuando:* una OT creada en un navegador se ve en otro, su ficha cambia en cada etapa y al cerrarse cambia de carpeta.
-- [ ] **Fase 8 – Repuestos y contratos.**
+- [ ] **Fase 8 – Flujo con proveedor (garantía o contrato vigente):** decisiones de la jefatura, estado *Con proveedor*, informe del proveedor, etapa *Proveedor* y retorno al flujo interno.
+  *Listo cuando:* una OT de un equipo con cobertura del proveedor no se puede asignar hasta registrar que el proveedor no cubre o no interviene; al entregarla queda *Con proveedor*; al registrar su informe pasa por aprobación, liberación y recepción conforme; y los tiempos muestran la etapa *Proveedor* y suman el total.
+- [ ] **Fase 9 – Repuestos y contratos.**
   *Listo cuando:* cerrar una OT descuenta existencias y la jefatura ve la vigencia de cada contrato.
-- [ ] **Fase 9 – Dashboard de tiempos e indicadores** (deseable, si el tiempo alcanza).
+- [ ] **Fase 10 – Dashboard de tiempos e indicadores** (deseable, si el tiempo alcanza).
   *Listo cuando:* muestra la etapa con mayor demora, las causas de espera y el cumplimiento.
-- [ ] **Fase 10 – Cierre del proyecto:** carga de OT de demostración, pruebas y publicación.
+- [ ] **Fase 11 – Cierre del proyecto:** carga de OT de demostración, pruebas y publicación.
   *Listo cuando:* el guion de demostración funciona completo en la página publicada.
 
 ## 12. Guion de demostración
 
-### Prueba de garantía
+### Prueba del flujo con proveedor
 
 1. Como `endoscopia`, busca por serie `SG-COL-944151-20` y reporta **Sin imagen** en el colonoscopio `ENDO-020` (Olympus CF-HQ190L). Según el Excel, su garantía vence el **28-05-2027**.
-2. Como `jefe`, abre la OT y comprueba que **Asignar** esté deshabilitado, que aparezca el aviso amarillo y que **Contrato y SLA** esté abierto con el contacto registrado.
+2. Como `jefe`, abre la OT y comprueba que **Asignar** esté deshabilitado, que aparezca el aviso amarillo, que **Contrato y SLA** esté abierto con el contacto y que estén **El proveedor se hace cargo** y **El proveedor no cubre**.
+3. **Camino A:** elige **El proveedor se hace cargo**, registra la persona contactada y confirma. La OT queda **Con proveedor**, sin técnico, y el servicio ve "No usar". Luego **Registrar informe del proveedor**, con documento y veredicto operativo, y la OT pasa a **Por aprobar**. Firma y libera, y como `endoscopia` registra la recepción conforme. En el detalle, comprueba la etapa **Proveedor** y que las siete etapas sumen el total.
+4. **Camino B:** con otra OT de un equipo con garantía, elige **El proveedor no cubre**, con motivo y comentario. **Asignar** queda habilitado y el flujo sigue como el interno.
+5. **Camino C:** con otra OT, entrega al proveedor y luego **El proveedor no interviene**, adjuntando el documento. La OT vuelve a *Abierta*, se habilita **Asignar** y el historial conserva el paso por el proveedor.
 
 ### Flujo completo de una OT
 
