@@ -8,7 +8,7 @@
   "comentario": "",
   "condicionUso": "Pendiente de evaluación",
   "prioridad": "Alta",
-  "estado": "Con proveedor",
+  "estado": "Por aprobar",
   "limiteInicio": "2026-12-09T05:12:07.461Z",
   "limiteCierre": "2026-12-10T03:12:07.461Z",
   "enGarantia": true,
@@ -30,13 +30,30 @@
       "motivoEspera": null,
       "comentario": "no suena la alarma pero si se prende el led.",
       "accion": "proveedorACargo"
+    },
+    {
+      "fecha": "2026-12-09T20:22:59.774Z",
+      "usuarioId": "jefe",
+      "estadoAnterior": "Con proveedor",
+      "estadoNuevo": "Por aprobar",
+      "motivoEspera": null,
+      "comentario": "",
+      "accion": "informeProveedor",
+      "rutaProveedor": true
     }
   ],
   "informe": null,
   "liberaciones": [],
   "recepciones": [],
   "fechaCierre": null,
-  "adjuntosRepositorio": [],
+  "adjuntosRepositorio": [
+    {
+      "id": "1992ce86-b410-40cd-a840-dd9a649a8ec5",
+      "nombreArchivo": "Informe proveedor simulado.pdf",
+      "tipo": "application/pdf",
+      "ruta": "adjuntos/1992ce86-b410-40cd-a840-dd9a649a8ec5.pdf"
+    }
+  ],
   "coberturaProveedor": {
     "garantia": true,
     "contrato": true
@@ -49,8 +66,19 @@
       "proveedor": "Philips Healthcare",
       "contacto": "soporte.philips-healthcare@example.com",
       "comentario": "no suena la alarma pero si se prende el led."
+    },
+    {
+      "tipo": "Informe registrado",
+      "fecha": "2026-12-09T20:22:59.774Z",
+      "usuarioId": "jefe",
+      "adjuntoId": "1992ce86-b410-40cd-a840-dd9a649a8ec5",
+      "nombreArchivo": "Informe proveedor simulado.pdf"
     }
   ],
-  "informeProveedor": null,
+  "informeProveedor": {
+    "fechaEntrega": "2026-12-09T20:21:56.000Z",
+    "adjuntoId": "1992ce86-b410-40cd-a840-dd9a649a8ec5",
+    "nombreArchivo": "Informe proveedor simulado.pdf"
+  },
   "indicacionesUso": ""
 }
