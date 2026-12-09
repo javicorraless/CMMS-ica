@@ -8,7 +8,7 @@
   "comentario": "alarma con luz pero sin sonido",
   "condicionUso": "Pendiente de evaluación",
   "prioridad": "Alta",
-  "estado": "En proceso",
+  "estado": "Por aprobar",
   "limiteInicio": "2026-12-09T04:25:51.736Z",
   "limiteCierre": "2026-12-10T02:25:51.736Z",
   "enGarantia": false,
@@ -41,11 +41,139 @@
       "motivoEspera": null,
       "comentario": "",
       "accion": "iniciar"
+    },
+    {
+      "fecha": "2026-12-09T02:50:39.904Z",
+      "usuarioId": "tecnico2",
+      "estadoAnterior": "En proceso",
+      "estadoNuevo": "Por aprobar",
+      "motivoEspera": null,
+      "comentario": "",
+      "accion": "enviarInforme"
     }
   ],
-  "informe": null,
+  "informe": {
+    "causa": "Falla electrónica",
+    "diagnostico": "cables internos no conectados a la bocina",
+    "fechaInicio": "2026-12-09T02:29:29.000Z",
+    "fechaTermino": "2026-12-09T02:50:26.000Z",
+    "horasHombre": 0.5,
+    "veredicto": "Operativo",
+    "observaciones": "",
+    "detalleCausa": null,
+    "trabajos": [
+      {
+        "descripcion": "Fueron soldados los cables que se encontraban no conectados",
+        "ejecutadoPor": "tecnico2"
+      }
+    ],
+    "seguridadElectrica": {
+      "aplica": true,
+      "motivo": "",
+      "norma": "IEC 60601-1",
+      "clase": "Clase II",
+      "parteAplicada": "Tipo CF",
+      "cableDesmontable": null,
+      "inspeccion": {
+        "carcasa": "Cumple",
+        "cable": "Cumple",
+        "etiquetas": "Cumple",
+        "fusibles": "Cumple"
+      },
+      "mediciones": [
+        {
+          "parametro": "Corriente de contacto",
+          "condicion": "Condición normal",
+          "unidad": "mA",
+          "limite": 0.1,
+          "medido": 0.03,
+          "cumple": true
+        },
+        {
+          "parametro": "Corriente de contacto",
+          "condicion": "Primer defecto",
+          "unidad": "mA",
+          "limite": 0.5,
+          "medido": 0.3,
+          "cumple": true
+        },
+        {
+          "parametro": "Corriente de fuga del paciente",
+          "condicion": "Condición normal",
+          "unidad": "mA",
+          "limite": 0.01,
+          "medido": 0,
+          "cumple": true
+        },
+        {
+          "parametro": "Corriente de fuga del paciente",
+          "condicion": "Primer defecto",
+          "unidad": "mA",
+          "limite": 0.05,
+          "medido": 0.03,
+          "cumple": true
+        }
+      ],
+      "instrumentoId": "ccadb953-8eab-4f30-af61-15f300c06ede",
+      "resultado": "Aprobada",
+      "observaciones": ""
+    },
+    "pruebasCatalogo": [
+      {
+        "familia": "Monitor multiparámetro",
+        "prueba": "Alarmas fisiológicas y técnicas",
+        "material": "Simulador de paciente calibrado para los parámetros simulados",
+        "valores": "Activación visual/sonora inmediata al superar límites alto/bajo o al desconectar cables/sensores",
+        "referencia": "IEC 60601-1-8 (Requisitos generales para sistemas de alarma)",
+        "resultadoMedido": "Al superar los limites inferiores y superiores hay activación de alarma visual y sonora",
+        "cumplimiento": "Equipo Cumple"
+      }
+    ],
+    "equipoVerificacion": [
+      {
+        "nombre": "Paciente",
+        "marca": "Benemed",
+        "modelo": "BM400",
+        "serie": "8830-2003",
+        "numeroCertificado": "1875245-5",
+        "fechaCalibracion": "2026-12-02",
+        "vencimientoCalibracion": "2026-12-08",
+        "id": "ccadb953-8eab-4f30-af61-15f300c06ede",
+        "adjuntoId": "46d38a6a-6661-4a95-a8a4-f9f274af5b48",
+        "indicePrueba": 0,
+        "nombreArchivo": "imagen_2026-12-08_233959749.png"
+      },
+      {
+        "nombre": "Analizador de seguridad eléctrica 1",
+        "marca": "Fluke Biomedical",
+        "modelo": "ESA615",
+        "serie": "9878312783",
+        "numeroCertificado": "9874278349873",
+        "fechaCalibracion": "2026-12-08",
+        "vencimientoCalibracion": "2027-02-09",
+        "id": "d6c3bf59-5d85-42b3-ad1f-d774b2ec530d",
+        "adjuntoId": "def09e03-a73d-4d04-942a-b16f9c9fcce0",
+        "nombreArchivo": "imagen_2026-12-08_234443261.png"
+      }
+    ],
+    "repuestos": [],
+    "costos": null
+  },
   "liberaciones": [],
   "recepciones": [],
   "fechaCierre": null,
-  "adjuntosRepositorio": []
+  "adjuntosRepositorio": [
+    {
+      "id": "46d38a6a-6661-4a95-a8a4-f9f274af5b48",
+      "nombreArchivo": "imagen_2026-12-08_233959749.png",
+      "tipo": "image/png",
+      "ruta": "adjuntos/46d38a6a-6661-4a95-a8a4-f9f274af5b48.png"
+    },
+    {
+      "id": "def09e03-a73d-4d04-942a-b16f9c9fcce0",
+      "nombreArchivo": "imagen_2026-12-08_234443261.png",
+      "tipo": "image/png",
+      "ruta": "adjuntos/def09e03-a73d-4d04-942a-b16f9c9fcce0.png"
+    }
+  ]
 }
