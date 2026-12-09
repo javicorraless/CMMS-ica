@@ -25,7 +25,7 @@ Liberación y cierre son hitos distintos. Cada etapa se cronometra por separado,
 - **Bootstrap 5** y Bootstrap Icons desde CDN.
 - **SheetJS** desde CDN, para leer el Excel.
 - **jsPDF** desde CDN, para generar la ficha en PDF de cada OT.
-- Datos maestros en `data/inventario.xlsx` y cuentas de prueba en `js/seed.js`. La carga de OT de demostración queda para la Fase 11.
+- Datos maestros en `data/inventario.xlsx` y cuentas de prueba en `js/seed.js`. La carga de OT de demostración queda para la Fase 10.
 - Historial de OT en el propio repositorio (rama `datos`), mediante la **API REST de GitHub** (sección 9.4).
 - Borradores y modo sin conexión en `localStorage` e `IndexedDB`.
 - Sesión en `sessionStorage`, para abrir un rol distinto en cada pestaña.
@@ -149,7 +149,6 @@ Listas aprobadas para las familias del inventario:
 
 ### 4.4 Jefatura de la UIC
 - **Panel:** OT por estado, OT activas de prioridad Alta, OT atrasadas, OT por aprobar, OT por recepcionar, equipos no disponibles, contratos por vencer y repuestos bajo el stock mínimo.
-- **Dashboard de tiempos e indicadores** (sección 8.3).
 - **OT:** tabla con filtros por estado, prioridad, familia, plazo y responsable.
 - **Detalle de OT:** ficha del activo, historial, informe, contrato y línea de tiempo con la duración de cada etapa.
 - **Definir la condición de uso** de un equipo con OT *Abierta* o *Asignada*: autorizar **uso con precaución** (con justificación e indicaciones para el servicio) o declararlo **fuera de servicio**.
@@ -383,7 +382,7 @@ La gestión de OT con garantía o contrato vigente tendrá un flujo de proveedor
 - Mientras la OT devuelta está **En proceso** o **En espera**, jefatura puede confirmar al técnico actual o asignar a otro desde **Responsable luego de la recepción no conforme**. El técnico designado recibe la notificación y puede continuar con el informe. La decisión aparece en **Asignaciones tras recepción no conforme**, debajo de **Recepciones registradas**.
 - Una OT cerrada no se edita. Puede imprimirse o guardarse como PDF con su historial, tiempos por etapa y ambas firmas.
 
-## 8. Tiempos, indicadores y dashboard
+## 8. Tiempos por etapa
 
 ### 8.1 Tiempos por etapa
 
@@ -408,39 +407,6 @@ Hitos para auditoría, cada uno con fecha, hora y responsable: **apertura** (ser
 - Las devoluciones y recepciones no conformes suman tiempo a las etapas a las que la OT regresa y se cuentan aparte.
 - Las anotaciones que no cambian el estado (reasignación o cambio de prioridad) no cortan una etapa.
 - Se muestran en días, horas y minutos.
-
-### 8.2 Indicadores
-
-La **liberación vigente** es la firma de una OT *Por recepcionar* o *Cerrada*.
-
-| Indicador | Cálculo |
-|---|---|
-| Tiempo de respuesta | Primer paso a *En proceso* o *Con proveedor* − apertura |
-| Tiempo de reparación | Etapa de trabajo (OT gestionadas internamente) |
-| MTTR | Promedio del tiempo de reparación de las OT cerradas gestionadas internamente |
-| Tiempo del proveedor | Promedio de la etapa *Proveedor* en las OT cerradas que pasaron por el proveedor |
-| Tiempo hasta la liberación | Liberación vigente − apertura |
-| Tiempo de recepción | Etapa de recepción |
-| Tiempo total de la OT | Recepción conforme − apertura |
-| Tiempo sin disponibilidad | En OT cerradas con equipo operativo: tiempo entre apertura y recepción conforme, descontando los periodos con uso con precaución autorizado |
-| Backlog | Número de OT activas |
-| Devoluciones | Número de veces que una OT vuelve de *Por aprobar* a *En proceso* o *Con proveedor* |
-| Recepciones no conformes | Número de veces que una OT vuelve de *Por recepcionar* a *En proceso* o *Con proveedor* |
-| Cumplimiento de respuesta (%) | OT iniciadas a tiempo / (OT iniciadas + OT sin iniciar con plazo vencido) × 100 |
-| Cumplimiento de liberación (%) | OT con liberación vigente a tiempo / (OT con liberación vigente + OT activas sin liberar con plazo vencido) × 100 |
-| Cumplimiento de cierre (%) | OT cerradas a tiempo / (OT cerradas + OT activas con plazo vencido) × 100 |
-
-Los cumplimientos se muestran en total y por prioridad, sin contar las OT anuladas. Si no hay casos, se muestra "Sin datos".
-
-### 8.3 Dashboard de la jefatura (deseable, si el tiempo alcanza)
-
-1. **Resumen:** backlog, OT atrasadas, tiempo total promedio, MTTR y cumplimiento de liberación y de cierre.
-2. **¿Dónde se demoran las OT?** Promedio de las siete etapas en OT cerradas, en barras, destacando la mayor.
-3. **Causas de espera:** horas acumuladas por tipo de motivo.
-4. **OT activas:** etapa actual, tiempo en ella, tiempo total y plazo, ordenadas por urgencia.
-5. **Cumplimiento por prioridad.**
-
-Filtros por prioridad y familia. Las barras se construyen con componentes de Bootstrap.
 
 ## 9. Datos
 
@@ -559,7 +525,7 @@ notificacion = { id, destinatarioId, otId, mensaje, fecha, leida }
 
 ### 9.3 Datos de demostración
 
-Durante el desarrollo, las OT se crean manualmente. Se guardan en el navegador o en la rama `datos` según el modo activo al abrirlas. La Fase 11 habilita la carga de ejemplos para la demostración.
+Durante el desarrollo, las OT se crean manualmente. Se guardan en el navegador o en la rama `datos` según el modo activo al abrirlas. La Fase 10 habilita la carga de ejemplos para la demostración.
 
 4 usuarios y al menos 10 OT, con historial, informes y adjuntos simulados coherentes. Incluir al menos 4 cerradas con recepción conforme y distintas duraciones por etapa, una fuera de plazo, una devuelta por jefatura, una en proceso por recepción no conforme y esperas por distintos motivos, incluido repuesto, y al menos una del flujo con proveedor. Las fechas se calculan al generar los ejemplos. Los dos técnicos quedan disponibles y con distinta carga activa. Los ejemplos usan activos del Excel y omiten los que hayan salido del inventario. Los colonoscopios `ENDO-018` y `ENDO-020` quedan disponibles para las pruebas manuales del guion.
 
@@ -680,9 +646,7 @@ Pega el token únicamente en el panel **GitHub** del CMMS. Si se expone en un ch
   *Listo cuando:* una OT de un equipo con cobertura del proveedor no se puede asignar hasta registrar que el proveedor no cubre o no interviene; al entregarla queda *Con proveedor*; al registrar su informe pasa por aprobación, liberación y recepción conforme; y los tiempos muestran la etapa *Proveedor* y suman el total.
 - [ ] **Fase 9 – Repuestos y contratos.**
   *Listo cuando:* cerrar una OT descuenta existencias y la jefatura ve la vigencia de cada contrato.
-- [ ] **Fase 10 – Dashboard de tiempos e indicadores** (deseable, si el tiempo alcanza).
-  *Listo cuando:* muestra la etapa con mayor demora, las causas de espera y el cumplimiento.
-- [ ] **Fase 11 – Cierre del proyecto:** carga de OT de demostración, pruebas y publicación.
+- [ ] **Fase 10 – Cierre del proyecto:** carga de OT de demostración, pruebas y publicación.
   *Listo cuando:* el guion de demostración funciona completo en la página publicada.
 
 ## 12. Guion de demostración
@@ -706,7 +670,7 @@ Pega el token únicamente en el panel **GitHub** del CMMS. Si se expone en un ch
 5. Como `endoscopia`, comprobar que el equipo aparece **"No usar: falta validación"**.
 6. Como `jefe`, revisar la documentación, validar, firmar y **liberar** el equipo.
 7. Como `endoscopia`, abrir **"Por recepcionar"**, registrar nombre y cargo, marcar **Conforme** y firmar. La OT se cierra y el equipo aparece **"Disponible para uso clínico"**.
-8. Como `jefe`, mostrar los tiempos por etapa, el descuento de repuestos y, si está disponible, el dashboard.
+8. Como `jefe`, mostrar los tiempos por etapa y el descuento de repuestos.
 9. Mostrar en GitHub la carpeta de la OT en `OT's cerradas` y consultarla desde otro navegador, sin clave.
 
 ### Prueba local de la Fase 5
