@@ -47,7 +47,7 @@ La página lee el Excel y no lo modifica. Para escribir en la rama `datos` hay q
 | **Conectado** | Clave ingresada en la página | Leer y guardar en el repositorio; los demás navegadores ven los cambios al actualizar |
 | **Solo lectura y prueba local** | Ninguno | Consultar las OT públicas de la rama `datos` y crear OT locales de prueba en ese navegador |
 
-El panel **GitHub** de cada vista indica el modo activo y ofrece **Actualizar GitHub**. Las OT ya creadas en modo local se conservan en el navegador. Para comprobar la sincronización, crea una OT nueva después de conectar. **"Restablecer datos locales"** actúa sobre el almacenamiento de ese navegador.
+El panel **GitHub** de cada vista indica el modo activo y ofrece **Actualizar GitHub**. Consulta [Conectar GitHub (Fase 7)](#conectar-github-fase-7) para configurar el acceso de escritura. Las OT ya creadas en modo local se conservan en el navegador. Para comprobar la sincronización, crea una OT nueva después de conectar. **"Restablecer datos locales"** actúa sobre el almacenamiento de ese navegador.
 
 ## 3. Roles y usuarios de prueba
 
@@ -558,11 +558,16 @@ config/
 - Una etapa se da por realizada solo cuando GitHub confirma el guardado. Si falla, se muestra el error y no se pierde lo escrito.
 - El borrador del informe queda local hasta enviarlo.
 
-**Clave de acceso**
-- Token personal de GitHub de tipo *fine-grained*, limitado a este repositorio, con permiso **Contents: Read and write** y vencimiento corto.
-- Se ingresa en el panel **GitHub** y se guarda en la sesión de esa pestaña, con un botón **"Desconectar"**. Puedes cambiar de rol en la misma pestaña durante la prueba.
-- **Nunca se escribe en el código ni en un archivo del repositorio.** GitHub revoca los tokens que se publican.
-- Usa solo datos, certificados y firmas simulados en la rama pública del proyecto. Quien tenga la clave puede modificar todo el repositorio.
+#### Conectar GitHub (Fase 7)
+
+1. Confirma que existe la rama `datos` en `javicorraless/CMMS-ica`.
+2. En GitHub, ve a **Settings → Developer settings → Personal access tokens → Fine-grained tokens** y selecciona **Generate new token**. Dale un nombre, por ejemplo `CMMS-ica`, y elige una caducidad corta, como 30 días para la prueba.
+3. En **Resource owner**, elige `javicorraless`. En **Repository access → Only select repositories**, selecciona solo `CMMS-ica`. En los permisos del repositorio, agrega **Contents** y elige **Read and write**. Deja **Metadata** en **Read-only**.
+4. Genera y copia el token. Abre el CMMS local en `http://localhost:8000/` o usa el enlace publicado si estás en otro computador. Inicia sesión, despliega el panel **GitHub**, pega el token en **Clave de GitHub** y pulsa **Conectar con GitHub**. Confirma que el panel muestre **GitHub · Conectado**.
+
+El token queda en la sesión de esa pestaña. Para cambiar de rol durante la prueba, cierra sesión dentro del CMMS y vuelve a entrar en la misma pestaña. Pulsa **Desconectar** para quitar la clave de esa sesión. La versión en línea y cada sesión en otro navegador o computador requieren su propia conexión para guardar cambios en GitHub. Con el repositorio público, se pueden consultar las OT de la rama `datos` sin token. Las OT creadas en modo local quedan en el navegador donde se crearon.
+
+Pega el token únicamente en el panel **GitHub** del CMMS. Si se expone en un chat, captura, código o archivo, revócalo en GitHub y genera otro. El permiso **Contents: Read and write** alcanza el repositorio seleccionado. El CMMS escribe en la rama `datos`. Usa solo datos, certificados y firmas simulados en la rama pública del proyecto.
 
 ## 10. Estructura del repositorio
 
