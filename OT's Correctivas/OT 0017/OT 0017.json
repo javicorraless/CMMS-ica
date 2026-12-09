@@ -1,0 +1,31 @@
+{
+  "id": "30bb2582-14b7-4128-9c28-93d8790f77ab",
+  "folio": "OT 0017",
+  "idActivo": "ENDO-054",
+  "solicitanteId": "endoscopia",
+  "fechaApertura": "2026-12-09T02:25:51.736Z",
+  "falla": "No suena la alarma",
+  "comentario": "alarma con luz pero sin sonido",
+  "condicionUso": "Pendiente de evaluación",
+  "prioridad": "Alta",
+  "estado": "Abierta",
+  "limiteInicio": "2026-12-09T04:25:51.736Z",
+  "limiteCierre": "2026-12-10T02:25:51.736Z",
+  "enGarantia": false,
+  "responsableId": null,
+  "historial": [
+    {
+      "fecha": "2026-12-09T02:25:51.736Z",
+      "usuarioId": "endoscopia",
+      "estadoAnterior": null,
+      "estadoNuevo": "Abierta",
+      "motivoEspera": null,
+      "comentario": "alarma con luz pero sin sonido"
+    }
+  ],
+  "informe": null,
+  "liberaciones": [],
+  "recepciones": [],
+  "fechaCierre": null,
+  "adjuntosRepositorio": []
+}
