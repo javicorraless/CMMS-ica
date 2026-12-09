@@ -38,6 +38,7 @@ Liberación y cierre son hitos distintos. Cada etapa se cronometra por separado,
 | Equipos, contratos y repuestos | Excel en el repositorio (rama `main`) | Todos, desde cualquier navegador |
 | OT con su informe, firmas, historial y adjuntos | Archivos en el repositorio (rama `datos`) | Todos, desde cualquier navegador |
 | Disponibilidad de técnicos y entradas de repuestos | Archivos en la rama `datos` | Todos, desde cualquier navegador |
+| Copia de Excel con las existencias actuales | `config/inventario.xlsx` en la rama `datos` | Disponible desde **Repuestos** de jefatura con GitHub conectado |
 | Borradores, notificaciones leídas y cambios hechos sin conexión | `localStorage` e `IndexedDB` | Solo ese navegador y equipo |
 
 La página lee el Excel y no lo modifica. Para escribir en la rama `datos` hay que conectar el navegador con una clave de GitHub:
@@ -471,6 +472,11 @@ En el apartado **5. Verificación técnica y Seguridad**, el técnico puede agre
 
 **Movimientos de repuestos:** no hay hoja de historial anterior. La trazabilidad comienza con el uso del sistema: cerrar una OT genera las salidas de sus repuestos y la jefatura registra las entradas.
 
+- El saldo se calcula como `stock_inicial + entradas − salidas`. Las salidas se obtienen de las OT internas cerradas por recepción conforme, agrupadas por OT y código. Las OT abiertas, las recepciones no conformes y las anulaciones no descuentan unidades.
+- El sistema valida las existencias al enviar el informe, al liberar y al cerrar. Si ya no hay stock al cerrar, el servicio ve un aviso para contactar a Ingeniería Clínica.
+- Con GitHub conectado, cada entrada o cierre con consumo actualiza `config/inventario.xlsx` en la rama `datos` en el mismo *commit*. La copia conserva `stock_inicial` y agrega `stock_actual` en **Repuestos**. El archivo maestro `data/inventario.xlsx` se usa como base.
+- En modo local, las entradas y las salidas de OT locales se reflejan en el navegador y se calculan aparte de las de GitHub.
+
 **Existencias actuales:** `stock_inicial` + entradas − salidas registradas en la página.
 
 **Lectura:**
@@ -545,7 +551,8 @@ OT's cerradas/
 └── OT 0002/
 config/
 ├── tecnicos.json       # Disponibilidad
-└── movimientos.json    # Entradas de repuestos
+├── movimientos.json    # Entradas de repuestos
+└── inventario.xlsx     # Copia con stock_actual en la hoja Repuestos
 ```
 
 **Ciclo del archivo**
@@ -644,12 +651,19 @@ Pega el token únicamente en el panel **GitHub** del CMMS. Si se expone en un ch
   *Listo cuando:* una OT creada en un navegador se ve en otro, su ficha cambia en cada etapa y al cerrarse cambia de carpeta.
 - [x] **Fase 8 – Flujo con proveedor (garantía o contrato vigente):** decisiones de la jefatura, estado *Con proveedor*, informe del proveedor, etapa *Proveedor* y retorno al flujo interno. Verificada con pruebas automatizadas de los recorridos y de la persistencia simulada. El autor confirmó que la fase está completa.
   *Listo cuando:* una OT de un equipo con cobertura del proveedor no se puede asignar hasta registrar que el proveedor no cubre o no interviene; al entregarla queda *Con proveedor*; al registrar su informe pasa por aprobación, liberación y recepción conforme; y los tiempos muestran la etapa *Proveedor* y suman el total.
-- [ ] **Fase 9 – Repuestos y contratos.**
+- [x] **Fase 9 – Repuestos y contratos:** catálogo, entradas, salidas por cierre, copia de Excel y vigencia contractual. Verificada con el inventario real y escrituras simuladas en GitHub.
   *Listo cuando:* cerrar una OT descuenta existencias y la jefatura ve la vigencia de cada contrato.
 - [ ] **Fase 10 – Cierre del proyecto:** carga de OT de demostración, pruebas y publicación.
   *Listo cuando:* el guion de demostración funciona completo en la página publicada.
 
 ## 12. Guion de demostración
+
+### Prueba de repuestos y contratos (Fase 9)
+
+1. Con GitHub conectado, entra como `jefe`, abre **Repuestos** y anota el stock actual de `REP-001` (Cable de video SDI). Registra una entrada de 4 unidades. El stock debe subir en 4 y aparecer una **Entrada** en **Movimientos**.
+2. Si está libre, usa el sistema de videoendoscopía `ENDO-001` (PENTAX Medical EPK-i7010, serie `SG-SIS-388389-01`), compatible con `REP-001`. Crea una OT conectada a GitHub, asígnala y completa el informe técnico con 2 unidades del repuesto. Enviar y liberar no descuentan stock.
+3. Recibe conforme y comprueba que el stock baje en 2 y aparezca una sola **Salida** con el folio de la OT. Desde **Repuestos**, abre la copia actualizada del Excel y compara `stock_actual` con el saldo del CMMS.
+4. En **Contratos**, verifica que `CT-2021-001` figure **Vencido** y que se puedan consultar sus activos cubiertos. Revisa los otros contratos para comprobar sus fechas, situación y SLA.
 
 ### Prueba del flujo con proveedor
 

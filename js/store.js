@@ -2,6 +2,9 @@ const store = (() => {
   const claveSesion = 'cmms:sesion';
   const claveDemo = 'cmms:ot-demo';
   let inventarioPendiente;
+  let excelBase;
+  const rutaMovimientos = 'config/movimientos.json';
+  const rutaCopiaInventario = 'config/inventario.xlsx';
 
   const esquemas = {
     Equipos: {
@@ -104,7 +107,8 @@ const store = (() => {
     if (!respuesta.ok) throw new Error(`No se pudo abrir data/inventario.xlsx (HTTP ${respuesta.status}).`);
     let libro;
     try {
-      libro = XLSX.read(await respuesta.arrayBuffer(), { type: 'array' });
+      excelBase = await respuesta.arrayBuffer();
+      libro = XLSX.read(excelBase, { type: 'array' });
     } catch {
       throw new Error('El archivo data/inventario.xlsx no se pudo interpretar.');
     }
@@ -233,8 +237,61 @@ const store = (() => {
   }
 
   function ordenesRepositorio(estado = repositorio) {
-    return [...(estado?.documentos ?? [])].filter(([ruta]) => ruta !== 'config/tecnicos.json')
+    return [...(estado?.documentos ?? [])].filter(([ruta]) => !ruta.startsWith('config/'))
       .map(([, archivo]) => archivo.datos);
+  }
+
+  function movimientosRepuestos(ordenes, entradas) {
+    const salidas = ordenes.filter(ot => esOTManual(ot) && ot.estado === 'Cerrada' && !workflow.rutaProveedor(ot))
+      .flatMap(ot => {
+        const cantidades = new Map();
+        for (const { codigo, cantidad } of ot.informe?.repuestos ?? []) {
+          cantidades.set(codigo, (cantidades.get(codigo) ?? 0) + Number(cantidad));
+        }
+        return Array.from(cantidades, ([codigo, cantidad]) => ({
+          tipo: 'Salida', codigo, cantidad, fecha: ot.fechaCierre, idActivo: ot.idActivo,
+          otId: ot.id, folio: ot.folio, usuarioId: ot.historial.at(-1)?.usuarioId
+        }));
+      });
+    return [...entradas, ...salidas];
+  }
+
+  function estadoRepuestos(catalogo, ordenes, entradas = []) {
+    const movimientos = movimientosRepuestos(ordenes, entradas);
+    const variacion = new Map();
+    for (const { codigo, tipo, cantidad } of movimientos) {
+      variacion.set(codigo, (variacion.get(codigo) ?? 0) + (tipo === 'Entrada' ? cantidad : -cantidad));
+    }
+    return { movimientos, repuestos: catalogo.map(item => ({
+      ...item, stockActual: item.stockInicial + (variacion.get(item.codigo) ?? 0)
+    })) };
+  }
+
+  function entradasRepositorio(estado) {
+    return estado.documentos.get(rutaMovimientos)?.datos ?? [];
+  }
+
+  function copiaInventario(repuestos) {
+    const libro = XLSX.read(excelBase, { type: 'array', cellStyles: true });
+    const hoja = libro.Sheets.Repuestos;
+    const rango = XLSX.utils.decode_range(hoja['!ref']);
+    const columnas = Array.from({ length: rango.e.c - rango.s.c + 1 }, (_, indice) => {
+      const celda = XLSX.utils.encode_cell({ r: rango.s.r, c: rango.s.c + indice });
+      return String(hoja[celda]?.v ?? '').trim().toLowerCase();
+    });
+    const columnaCodigo = columnas.indexOf('codigo') + rango.s.c;
+    const actual = columnas.indexOf('stock_actual');
+    const columnaStock = (actual === -1 ? columnas.findLastIndex(Boolean) + 1 : actual) + rango.s.c;
+    const stock = new Map(repuestos.map(item => [item.codigo, item.stockActual]));
+    XLSX.utils.sheet_add_aoa(hoja, [['stock_actual']], { origin: { r: rango.s.r, c: columnaStock } });
+    for (let fila = rango.s.r + 1; fila <= rango.e.r; fila++) {
+      const celda = hoja[XLSX.utils.encode_cell({ r: fila, c: columnaCodigo })];
+      const codigo = String(celda?.v ?? '').trim();
+      if (stock.has(codigo)) {
+        XLSX.utils.sheet_add_aoa(hoja, [[stock.get(codigo)]], { origin: { r: fila, c: columnaStock } });
+      }
+    }
+    return { ruta: rutaCopiaInventario, datosArchivo: new Uint8Array(XLSX.write(libro, { bookType: 'xlsx', type: 'array' })) };
   }
 
   async function escribirRepositorio(preparar) {
@@ -349,11 +406,15 @@ const store = (() => {
   }
 
   async function obtenerDemo() {
-    const { equipos, contratos } = await obtenerInventario();
+    const { equipos, contratos, repuestos } = await obtenerInventario();
     await consultarRepositorio();
     const usuario = await obtenerSesion();
     const demo = leerDemo();
     const remotas = ordenesRepositorio().map(ot => borradorVigente(ot, demo));
+    const idsRemotas = new Set(remotas.map(ot => ot.id));
+    const stockLocal = usuario?.rol === 'tecnico' ? estadoRepuestos(repuestos, demo.ordenes, demo.entradasRepuestos).repuestos : [];
+    const stockRemoto = usuario?.rol === 'tecnico' && repositorio
+      ? estadoRepuestos(repuestos, remotas, entradasRepositorio(repositorio)).repuestos : [];
     const porActivo = new Map(equipos.map(equipo => [equipo.idActivo, equipo]));
     const porContrato = new Map(contratos.map(contrato => [contrato.idContrato, contrato]));
     const ordenes = filtrarInventario({ ordenes: [...remotas, ...demo.ordenes] }, equipos)
@@ -375,7 +436,10 @@ const store = (() => {
             recepciones: (ot.recepciones ?? []).map(item => ({ conforme: item.conforme, imagen: Boolean(item.imagen) }))
           };
         }
-        return usuario?.rol === 'tecnico' && usuario.id === ot.responsableId ? { ...ot, borradorInforme } : ot;
+        return usuario?.rol === 'tecnico' && usuario.id === ot.responsableId
+          ? { ...ot, borradorInforme, repuestosDisponibles: (idsRemotas.has(ot.id) ? stockRemoto : stockLocal)
+            .filter(item => esCompatible(item, equipo)) }
+          : ot;
       });
     const configuracion = repositorio?.documentos.get('config/tecnicos.json')?.datos;
     return { ...demo, ordenes, disponibilidadTecnicos: { ...demo.disponibilidadTecnicos, ...configuracion } };
@@ -430,7 +494,44 @@ const store = (() => {
     if (usuario?.rol !== 'jefe') throw new Error('Esta vista corresponde a jefatura.');
     const inventario = await obtenerInventario();
     const demo = await obtenerDemo();
-    return { ...inventario, demo, tecnicos: listarTecnicos(demo), usuarios: await listarUsuarios() };
+    const remoto = estadoRepositorio().conectado;
+    const stock = remoto
+      ? estadoRepuestos(inventario.repuestos, ordenesRepositorio(), repositorio ? entradasRepositorio(repositorio) : [])
+      : estadoRepuestos(inventario.repuestos, leerDemo().ordenes, demo.entradasRepuestos);
+    return { ...inventario, ...stock, demo, tecnicos: listarTecnicos(demo), usuarios: await listarUsuarios(),
+      origenRepuestos: remoto ? 'GitHub · rama datos' : 'Este navegador',
+      enlaceInventario: remoto && repositorio?.entradas.has(rutaCopiaInventario) ? github.enlace(rutaCopiaInventario) : null };
+  }
+
+  function esCompatible(repuesto, equipo) {
+    return repuesto.compatibilidad.split(';').some(modelo => modelo.trim() === equipo.modelo);
+  }
+
+  async function registrarEntradaRepuesto({ codigo, cantidad }) {
+    const inventario = await obtenerInventario();
+    return escribirEnSerie(async () => {
+      const usuario = await obtenerSesion();
+      if (usuario?.rol !== 'jefe') throw new Error('Solo la jefatura puede registrar entradas de repuestos.');
+      if (!inventario.repuestos.some(item => item.codigo === codigo)) throw new Error('Selecciona un repuesto del inventario.');
+      const unidades = Number(cantidad);
+      if (!Number.isSafeInteger(unidades) || unidades <= 0) throw new Error('Ingresa una cantidad entera mayor a cero.');
+      const entrada = { id: crypto.randomUUID(), codigo, cantidad: unidades, tipo: 'Entrada',
+        fecha: new Date().toISOString(), usuarioId: usuario.id };
+      if (estadoRepositorio().conectado) {
+        await escribirRepositorio(estado => {
+          const entradas = [...entradasRepositorio(estado), entrada];
+          const stock = estadoRepuestos(inventario.repuestos, ordenesRepositorio(estado), entradas);
+          return { mensaje: `Entrada de repuesto: ${codigo} (+${unidades})`, cambios: [
+            { ruta: rutaMovimientos, datosArchivo: JSON.stringify(entradas, null, 2) + '\n' },
+            copiaInventario(stock.repuestos)
+          ] };
+        });
+      } else {
+        const demo = leerDemo();
+        demo.entradasRepuestos = [...(demo.entradasRepuestos ?? []), entrada];
+        guardarDemo(demo);
+      }
+    });
   }
 
   async function verificarAdjuntosInforme(ot, estado) {
@@ -502,8 +603,10 @@ const store = (() => {
           throw new Error('La OT cambió en otra pestaña. Cierra el formulario y revisa el detalle antes de guardar.');
         }
         const guardaInforme = ['guardarBorrador', 'enviarInforme'].includes(accion);
-        const repuestosCompatibles = () =>
-          repuestos.filter(item => item.compatibilidad.split(';').some(modelo => modelo.trim() === equipo.modelo));
+        const ordenesStock = estado ? ordenesRepositorio(estado) : demo.ordenes;
+        const entradasStock = estado ? entradasRepositorio(estado) : demo.entradasRepuestos;
+        const repuestosCompatibles = () => estadoRepuestos(repuestos, ordenesStock, entradasStock).repuestos
+          .filter(item => esCompatible(item, equipo));
         let archivos = [];
         if (accion === 'liberar' && usuario?.rol === 'jefe' && ot.estado === 'Por aprobar') {
           datos = {
@@ -552,6 +655,15 @@ const store = (() => {
           ? { ...ot, borradorInforme: datos.informe, revisionInforme: crypto.randomUUID() }
           : workflow.actualizarOT({ ot, equipo, contrato, usuario, accion, datos, tecnicos: listarTecnicos(estado
             ? { disponibilidadTecnicos: estado.documentos.get('config/tecnicos.json')?.datos } : demo) });
+        const consumo = actualizada.estado === 'Cerrada' && !workflow.rutaProveedor(actualizada)
+          ? actualizada.informe?.repuestos ?? [] : [];
+        if (consumo.length) {
+          try {
+            informeTecnico.validarRepuestos(consumo, repuestosCompatibles());
+          } catch {
+            throw new Error('No se pudo cerrar la OT por las existencias de repuestos. Contacta a Ingeniería Clínica.');
+          }
+        }
         if (estado && accion !== 'guardarBorrador') {
           for (const equipo of actualizada.informe?.equipoVerificacion ?? []) {
             if (archivos.some(item => item.id === equipo.adjuntoId) || referenciaAdjunto(ot, equipo.adjuntoId, estado)) continue;
@@ -559,7 +671,12 @@ const store = (() => {
             if (adjunto?.otId !== ot.id) throw new Error('No se encuentra un certificado para guardar la etapa.');
             archivos.push(adjunto);
           }
-          return cambiosOT(estado, actualizada, ot, archivos, inventario);
+          const escritura = await cambiosOT(estado, actualizada, ot, archivos, inventario);
+          if (consumo.length) {
+            const stockFinal = estadoRepuestos(repuestos, [...ordenesStock.filter(item => item.id !== id), actualizada], entradasStock);
+            escritura.cambios.push(copiaInventario(stockFinal.repuestos));
+          }
+          return escritura;
         }
         if (estado) {
           demo.borradoresRepositorio ??= {};
@@ -735,6 +852,6 @@ const store = (() => {
     estadoRepositorio, consultarRepositorio, actualizarRepositorio, conectarRepositorio, desconectarRepositorio,
     obtenerInventario, listarPruebas, listarUsuarios, iniciarSesion, obtenerSesion, cerrarSesion,
     obtenerDemo, obtenerAdjunto, restablecerDemo, abrirOT, listarNotificaciones,
-    marcarNotificacionesLeidas, alCambiarDatos, obtenerPanelJefatura, actualizarOT, actualizarDisponibilidad
+    marcarNotificacionesLeidas, alCambiarDatos, obtenerPanelJefatura, actualizarOT, actualizarDisponibilidad, registrarEntradaRepuesto
   };
 })();

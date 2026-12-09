@@ -147,7 +147,7 @@ const informeTecnico = (() => {
         throw new Error('Selecciona un repuesto compatible e ingresa una cantidad entera mayor a cero.');
       }
       const total = (cantidades.get(codigo) ?? 0) + cantidad;
-      if (total > repuesto.stockInicial) {
+      if (total > (repuesto.stockActual ?? repuesto.stockInicial)) {
         throw new Error(`Stock insuficiente para ${repuesto.nombre}. Puedes dejar la OT en espera por repuesto.`);
       }
       cantidades.set(codigo, total);
@@ -155,5 +155,6 @@ const informeTecnico = (() => {
     });
   }
 
-  return { campos, camposEquipo, opcionesCumplimiento, textoVeredicto, nombresInstrumentos, calendario, resumenVerificaciones, validar };
+  return { campos, camposEquipo, opcionesCumplimiento, textoVeredicto, nombresInstrumentos, calendario, resumenVerificaciones,
+    validar, validarRepuestos };
 })();

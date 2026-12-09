@@ -4,6 +4,8 @@ async function prepararJefatura() {
   const filtros = document.querySelector('#filtros-ot');
   const panelOrdenes = document.querySelector('#ordenes-jefatura');
   const panelTecnicos = document.querySelector('#tecnicos-jefatura');
+  const panelRepuestos = document.querySelector('#repuestos-jefatura');
+  const panelContratos = document.querySelector('#contratos-jefatura');
   const detalle = document.querySelector('#detalle-ot');
   const filas = document.querySelector('#filas-ot');
   const resultado = document.querySelector('#resultado-jefatura');
@@ -182,7 +184,7 @@ async function prepararJefatura() {
     for (const item of cerradas) {
       for (const repuesto of item.informe?.repuestos ?? []) {
         const nombre = datosPanel.repuestos.find(registro => registro.codigo === repuesto.codigo)?.nombre ?? repuesto.codigo;
-        listaRepuestos.append(elemento('li', `${fechaHoraVisible(item.fechaCierre)} · ${nombre} (${repuesto.codigo}) · ${repuesto.cantidad} · ${monto(repuesto.costoTotal) ?? 'Sin información de costo'} · ${item.folio}`));
+        listaRepuestos.append(elemento('li', `${fechaHoraVisible(item.fechaCierre)} · ${nombre} (${repuesto.codigo}) · ${repuesto.cantidad} · ${monto(repuesto.costo ?? repuesto.costoTotal) ?? 'Sin información de costo'} · ${item.folio}`));
       }
     }
     const fallas = elemento('ul', undefined, 'mb-2');
@@ -507,7 +509,7 @@ async function prepararJefatura() {
     return control;
   }
 
-  function entradaProveedor(nombre, texto, tipo, obligatoria = true) {
+  function campoEntrada(nombre, texto, tipo, obligatoria = true) {
     const etiqueta = elemento('label', texto, 'd-block mb-3');
     const control = elemento('input', undefined, 'form-control mt-1');
     control.name = nombre;
@@ -624,10 +626,10 @@ async function prepararJefatura() {
     }
     if (accion === 'proveedorNoInterviene') campo('motivo', 'Motivo');
     if (['informeProveedor', 'proveedorNoInterviene'].includes(accion)) {
-      entradaProveedor('archivo', 'Documento del proveedor (JPG, PNG o PDF, hasta 2 MB)', 'file')
+      campoEntrada('archivo', 'Documento del proveedor (JPG, PNG o PDF, hasta 2 MB)', 'file')
         .accept = 'image/jpeg,image/png,application/pdf';
     }
-    if (accion === 'informeProveedor') entradaProveedor('fechaEntrega', 'Fecha y hora de entrega', 'datetime-local').step = '1';
+    if (accion === 'informeProveedor') campoEntrada('fechaEntrega', 'Fecha y hora de entrega', 'datetime-local').step = '1';
     dialogo.showModal();
   }
 
@@ -640,11 +642,98 @@ async function prepararJefatura() {
     dialogo.showModal();
   }
 
+  function tablaCatalogo(columnas, registros) {
+    const contenedor = elemento('div', undefined, 'table-responsive');
+    const tabla = elemento('table', undefined, 'table table-hover align-middle');
+    const encabezado = tabla.createTHead().insertRow();
+    for (const titulo of columnas) {
+      const celda = elemento('th', titulo);
+      celda.scope = 'col';
+      encabezado.append(celda);
+    }
+    const cuerpo = tabla.createTBody();
+    for (const registro of registros) {
+      const fila = cuerpo.insertRow();
+      for (const valor of registro) fila.append(elemento('td', valor ?? 'Sin información'));
+    }
+    contenedor.append(tabla);
+    return contenedor;
+  }
+
+  function abrirEntradaRepuesto() {
+    prepararAccion('Registrar entrada de repuestos', async datos => {
+      await store.registrarEntradaRepuesto(datos);
+      return { mensaje: 'Entrada de repuesto registrada.' };
+    });
+    campo('codigo', 'Repuesto', [['', 'Selecciona un repuesto'],
+      ...datosPanel.repuestos.map(item => [item.codigo, `${item.codigo} · ${item.nombre}`])]);
+    const cantidad = campoEntrada('cantidad', 'Cantidad ingresada', 'number');
+    cantidad.min = '1';
+    cantidad.step = '1';
+    dialogo.showModal();
+  }
+
+  function renderizarRepuestos() {
+    const { repuestos, movimientos, origenRepuestos, enlaceInventario } = datosPanel;
+    const cabecera = elemento('div', undefined, 'd-flex flex-wrap gap-2 align-items-center mb-3');
+    const entrada = boton('Registrar entrada', abrirEntradaRepuesto, 'btn-primary');
+    entrada.disabled = !repuestos.length;
+    cabecera.append(entrada);
+    if (enlaceInventario) {
+      const enlace = elemento('a', 'Abrir copia actualizada del inventario', 'btn btn-outline-primary');
+      enlace.href = enlaceInventario;
+      enlace.target = '_blank';
+      enlace.rel = 'noopener noreferrer';
+      cabecera.append(enlace);
+    }
+    const catalogo = tablaCatalogo(['Código', 'Repuesto', 'Modelos compatibles', 'Stock actual', 'Stock mínimo', 'Costo unitario', 'Situación'],
+      repuestos.map(item => [item.codigo, item.nombre, item.compatibilidad.split(';').map(modelo => modelo.trim()).join(', '),
+        item.stockActual, item.stockMinimo, monto(item.costoUnitario), item.stockActual < item.stockMinimo ? 'Bajo el mínimo' : 'En stock']));
+    const nombresRepuestos = new Map(repuestos.map(item => [item.codigo, item.nombre]));
+    const trazabilidad = movimientos.length ? tablaCatalogo(['Fecha y hora', 'Movimiento', 'Repuesto', 'Cantidad', 'OT', 'Usuario'],
+      [...movimientos].sort((a, b) => (b.fecha ?? '').localeCompare(a.fecha ?? '')).map(item => [
+        item.fecha ? fechaHoraVisible(item.fecha) : null, item.tipo, `${item.codigo} · ${nombresRepuestos.get(item.codigo) ?? 'Sin nombre'}`,
+        item.cantidad, item.folio ?? '—', nombreUsuario(item.usuarioId)
+      ])) : elemento('p', 'Sin movimientos registrados.');
+    panelRepuestos.replaceChildren(elemento('h2', 'Repuestos', 'h4'), elemento('p', origenRepuestos), cabecera,
+      ...(repuestos.length ? [catalogo] : [elemento('p', 'El inventario no contiene repuestos.')]),
+      elemento('h3', 'Movimientos', 'h5 mt-3'), trazabilidad);
+  }
+
+  function renderizarContratos() {
+    const hoy = fechaCalendario();
+    const cubiertos = new Map();
+    for (const equipo of datosPanel.equipos) {
+      if (!equipo.idContrato) continue;
+      if (!cubiertos.has(equipo.idContrato)) cubiertos.set(equipo.idContrato, []);
+      cubiertos.get(equipo.idContrato).push(`${equipo.idActivo} · ${equipo.nombre}`);
+    }
+    const contratos = datosPanel.contratos.map(contrato => {
+      const situacion = workflow.situacionContrato(contrato, hoy);
+      const activos = cubiertos.get(contrato.idContrato) ?? [];
+      const lista = elemento('ul', undefined, 'mb-0');
+      lista.append(...activos.map(activo => elemento('li', activo)));
+      return bloque(`${contrato.idContrato} · ${contrato.proveedor} · ${situacion}`, ficha([
+        ['Contacto', contrato.contacto], ['Situación', situacion], ['Inicio', fechaVisible(contrato.fechaInicio)],
+        ['Vencimiento', fechaVisible(contrato.fechaVencimiento)], ['Cobertura', contrato.cobertura],
+        ['Exclusiones', contrato.exclusiones], ['SLA de respuesta', `${contrato.slaRespuestaH} h`],
+        ['SLA de solución', `${contrato.slaSolucionH} h`]
+      ]), elemento('h3', 'Activos cubiertos', 'h6'),
+      activos.length ? lista : elemento('p', 'Sin activos asociados.', 'mb-0'));
+    });
+    panelContratos.replaceChildren(elemento('h2', 'Contratos', 'h4'),
+      ...(contratos.length ? contratos : [elemento('p', 'El inventario no contiene contratos.')]));
+  }
+
   function renderizar() {
     for (const botonVista of nav.querySelectorAll('button')) botonVista.setAttribute('aria-pressed', botonVista.dataset.vista === vista);
-    panelOrdenes.hidden = vista === 'tecnicos';
+    panelOrdenes.hidden = !['activas', 'historial'].includes(vista);
     panelTecnicos.hidden = vista !== 'tecnicos';
+    panelRepuestos.hidden = vista !== 'repuestos';
+    panelContratos.hidden = vista !== 'contratos';
     if (vista === 'tecnicos') renderizarTecnicos();
+    else if (vista === 'repuestos') renderizarRepuestos();
+    else if (vista === 'contratos') renderizarContratos();
     else renderizarTabla();
     renderizarDetalle();
   }
@@ -676,7 +765,7 @@ async function prepararJefatura() {
     try {
       const ot = await guardarAccion(Object.fromEntries(new FormData(formulario)));
       dialogo.close();
-      resultado.textContent = ot ? `${ot.folio} actualizada.` : 'Disponibilidad actualizada.';
+      resultado.textContent = ot?.mensaje ?? (ot ? `${ot.folio} actualizada.` : 'Disponibilidad actualizada.');
       await actualizar().catch(mostrarError);
     } catch (error) {
       errorAccion.textContent = error.message;

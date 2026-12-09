@@ -4,6 +4,7 @@ const github = (() => {
   const rama = 'datos';
   const referencia = `/git/ref/heads/${rama}`;
   const rutaOT = /^(?:OT's Correctivas|OT's cerradas)\/(OT \d{4,})\/\1\.json$/;
+  const esDocumento = ruta => rutaOT.test(ruta) || ['config/tecnicos.json', 'config/movimientos.json'].includes(ruta);
 
   async function solicitar(ruta, clave, metodo = 'GET', datos) {
     if (metodo !== 'GET' && !clave) throw new Error('Conecta una clave de GitHub para guardar en el repositorio.');
@@ -42,13 +43,15 @@ const github = (() => {
     const contenido = await solicitar(`/git/trees/${encodeURIComponent(arbol)}?recursive=1`, clave);
     if (contenido.truncated) throw new Error('GitHub no devolvió el árbol completo de la rama datos.');
     const entradas = new Map(contenido.tree.filter(item => item.type === 'blob').map(item => [item.path, item.sha]));
-    const documentos = new Map(await Promise.all([...entradas].filter(([ruta]) =>
-      rutaOT.test(ruta) || ruta === 'config/tecnicos.json').map(async ([ruta, sha]) => {
+    const documentos = new Map(await Promise.all([...entradas].filter(([ruta]) => esDocumento(ruta)).map(async ([ruta, sha]) => {
       const previo = anterior?.documentos.get(ruta);
       if (previo?.sha === sha) return [ruta, previo];
       const datos = JSON.parse(new TextDecoder().decode(await bytes(sha, clave)));
       if (rutaOT.test(ruta) && (typeof datos?.id !== 'string' || ruta.match(rutaOT)[1] !== datos.folio ||
           !Array.isArray(datos.historial))) throw new Error(`La ficha de GitHub no es válida: ${ruta}.`);
+      if (ruta === 'config/movimientos.json' && !Array.isArray(datos)) {
+        throw new Error('El archivo de movimientos de GitHub no es válido.');
+      }
       return [ruta, { sha, datos }];
     })));
     return { cabeza, arbol, entradas, documentos };
@@ -98,7 +101,7 @@ const github = (() => {
           documentos.delete(archivo.path);
         } else {
           entradas.set(archivo.path, archivo.sha);
-          if (rutaOT.test(archivo.path) || archivo.path === 'config/tecnicos.json') {
+          if (esDocumento(archivo.path)) {
             documentos.set(archivo.path, { sha: archivo.sha, datos: JSON.parse(cambios[indice].datosArchivo) });
           }
         }

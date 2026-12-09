@@ -394,7 +394,7 @@ function formularioInforme(ot, catalogo, catalogoPruebas, tecnicos, guardar, bor
     const codigo = campoTecnico(fila, ['codigo', 'Repuesto', catalogo.map(item => item.codigo)], datos.codigo);
     for (const opcion of Array.from(codigo.options).slice(1)) {
       const item = catalogo.find(repuesto => repuesto.codigo === opcion.value);
-      opcion.textContent = `${item.codigo} · ${item.nombre} · Stock ${item.stockInicial} · ${moneda.format(item.costoUnitario)}`;
+      opcion.textContent = `${item.codigo} · ${item.nombre} · Stock actual ${item.stockActual} · ${moneda.format(item.costoUnitario)}`;
     }
     const cantidad = campoTecnico(fila, ['cantidad', 'Cantidad', 'number'], datos.cantidad);
     cantidad.min = '1';
@@ -584,7 +584,7 @@ async function prepararTecnico() {
         const actualizada = await store.actualizarOT(ot.id, {
           longitud: ot.historial.length, fecha: ot.historial.at(-1)?.fecha, revisionInforme: ot.revisionInforme
         }, accion, datos);
-        abrirDetalle(actualizada, accion === 'guardarBorrador' ? mensajeBorradorGuardado
+        abrirDetalle({ ...actualizada, repuestosDisponibles: ot.repuestosDisponibles }, accion === 'guardarBorrador' ? mensajeBorradorGuardado
           : accion === 'enviarInforme' ? mensajeInformeEnviado : 'Estado actualizado.');
         await actualizar().catch(mostrarError);
       } catch (error) {
@@ -619,8 +619,7 @@ async function prepararTecnico() {
       descripcion.before(espera);
     }
     if (['En proceso', 'En espera'].includes(ot.estado)) {
-      const catalogo = inventario.repuestos.filter(item => item.compatibilidad.split(';')
-        .some(modelo => modelo.trim() === equipo.modelo));
+      const catalogo = ot.repuestosDisponibles ?? [];
       contenido.append(formularioInforme(ot, catalogo, pruebasPorFamilia.get(equipo.familia), tecnicos, guardar,
         mensaje === mensajeBorradorGuardado, () => cerrar.click()));
     } else if (ot.informe) {
