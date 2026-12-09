@@ -8,7 +8,7 @@
   "comentario": "",
   "condicionUso": "Pendiente de evaluación",
   "prioridad": "Alta",
-  "estado": "Abierta",
+  "estado": "Con proveedor",
   "limiteInicio": "2026-12-09T22:45:56.148Z",
   "limiteCierre": "2026-12-10T20:45:56.148Z",
   "enGarantia": true,
@@ -17,7 +17,16 @@
     "garantia": true,
     "contrato": true
   },
-  "gestionesProveedor": [],
+  "gestionesProveedor": [
+    {
+      "tipo": "A cargo",
+      "fecha": "2026-12-09T20:47:47.861Z",
+      "usuarioId": "jefe",
+      "proveedor": "Arquimed; Olympus Corporation Chile SpA",
+      "contacto": "soporte.ct-2025-003@example.com",
+      "comentario": ""
+    }
+  ],
   "informeProveedor": null,
   "historial": [
     {
@@ -27,11 +36,21 @@
       "estadoNuevo": "Abierta",
       "motivoEspera": null,
       "comentario": ""
+    },
+    {
+      "fecha": "2026-12-09T20:47:47.861Z",
+      "usuarioId": "jefe",
+      "estadoAnterior": "Abierta",
+      "estadoNuevo": "Con proveedor",
+      "motivoEspera": null,
+      "comentario": "",
+      "accion": "proveedorACargo"
     }
   ],
   "informe": null,
   "liberaciones": [],
   "recepciones": [],
   "fechaCierre": null,
-  "adjuntosRepositorio": []
+  "adjuntosRepositorio": [],
+  "indicacionesUso": ""
 }
