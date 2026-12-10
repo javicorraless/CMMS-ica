@@ -8,11 +8,11 @@
   "comentario": "no suena la alarma pero se ve",
   "condicionUso": "Pendiente de evaluación",
   "prioridad": "Alta",
-  "estado": "Abierta",
+  "estado": "Asignada",
   "limiteInicio": "2026-12-10T03:40:07.746Z",
   "limiteCierre": "2026-12-11T01:40:07.746Z",
   "enGarantia": false,
-  "responsableId": null,
+  "responsableId": "tecnico2",
   "coberturaProveedor": {
     "garantia": false,
     "contrato": false
@@ -27,6 +27,17 @@
       "estadoNuevo": "Abierta",
       "motivoEspera": null,
       "comentario": "no suena la alarma pero se ve"
+    },
+    {
+      "fecha": "2026-12-10T01:45:40.505Z",
+      "usuarioId": "jefe",
+      "estadoAnterior": "Abierta",
+      "estadoNuevo": "Asignada",
+      "motivoEspera": null,
+      "comentario": "",
+      "accion": "asignar",
+      "responsableAnteriorId": null,
+      "responsableId": "tecnico2"
     }
   ],
   "informe": null,
