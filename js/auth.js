@@ -15,16 +15,12 @@ async function prepararInicio() {
   }
   const formulario = document.querySelector('#ingreso');
   const ingresar = formulario.querySelector('button');
-  const restablecer = document.querySelector('#restablecer');
-  const mensaje = document.querySelector('#mensaje');
   await store.obtenerInventario();
   ingresar.disabled = false;
-  restablecer.disabled = false;
 
   formulario.addEventListener('submit', async evento => {
     evento.preventDefault();
     errorPagina.hidden = true;
-    mensaje.textContent = '';
     ingresar.disabled = true;
     try {
       const datos = new FormData(formulario);
@@ -38,17 +34,6 @@ async function prepararInicio() {
     }
   });
 
-  restablecer.addEventListener('click', async () => {
-    if (!window.confirm('¿Quieres borrar las OT que creaste manualmente en este navegador?')) return;
-    errorPagina.hidden = true;
-    mensaje.textContent = '';
-    try {
-      await store.restablecerDemo();
-      mensaje.textContent = 'Datos locales restablecidos.';
-    } catch (error) {
-      mostrarError(error);
-    }
-  });
 }
 
 async function exigirRol(rol) {

@@ -48,7 +48,7 @@ La página lee el Excel y no lo modifica. Para escribir en la rama `datos` hay q
 | **Conectado** | Clave ingresada en la página | Leer y guardar en el repositorio; los demás navegadores ven los cambios al actualizar |
 | **Solo lectura y prueba local** | Ninguno | Consultar las OT públicas de la rama `datos` y crear OT locales de prueba en ese navegador |
 
-El panel **GitHub** de cada vista indica el modo activo y ofrece **Actualizar GitHub**. Consulta [Conectar GitHub (Fase 7)](#conectar-github-fase-7) para configurar el acceso de escritura. Las OT ya creadas en modo local se conservan en el navegador. Para comprobar la sincronización, crea una OT nueva después de conectar. **"Restablecer datos locales"** actúa sobre el almacenamiento de ese navegador.
+El panel **GitHub** de cada vista indica el modo activo y ofrece **Actualizar GitHub**. Consulta [Conectar GitHub (Fase 7)](#conectar-github-fase-7) para configurar el acceso de escritura. Las OT ya creadas en modo local se conservan en el navegador. Para comprobar la sincronización, crea una OT nueva después de conectar.
 
 ## 3. Roles y usuarios de prueba
 
@@ -84,7 +84,6 @@ La pantalla de inicio muestra estos usuarios para facilitar la evaluación.
 - Formulario de usuario y contraseña, con mensaje de error si no coinciden.
 - Redirige según el rol. Cada vista revisa el rol y, si no corresponde, vuelve al inicio.
 - Botón para cerrar sesión en todas las vistas.
-- Botón **"Restablecer datos locales"** en la pantalla de inicio.
 
 ### 4.2 Qué datos ve cada vista
 
@@ -673,7 +672,7 @@ Pega el token únicamente en el panel **GitHub** del CMMS. Si se expone en un ch
 
 ### Flujo completo de una OT
 
-1. Restablecer los datos locales y conectar el navegador con la clave.
+1. Conectar el navegador con la clave.
 2. Ingresar como `endoscopia` y reportar **Sin imagen** en el colonoscopio `ENDO-018` (PENTAX Medical EC38-i10F, serie `SG-COL-497887-18`), cuya garantía venció.
 3. En otra pestaña, ingresar como `jefe`, revisar la ficha y el contrato, y asignar la OT a `tecnico1`.
 4. Como `tecnico1`, iniciar la OT y completar el informe, usando un repuesto compatible y adjuntando un certificado de calibración simulado.
