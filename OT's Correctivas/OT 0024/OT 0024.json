@@ -1,0 +1,37 @@
+{
+  "id": "d51cd266-3d2a-448d-b50d-65ba737f3cee",
+  "folio": "OT 0024",
+  "idActivo": "ENDO-051",
+  "solicitanteId": "endoscopia",
+  "fechaApertura": "2026-12-10T01:40:07.746Z",
+  "falla": "No suena la alarma",
+  "comentario": "no suena la alarma pero se ve",
+  "condicionUso": "Pendiente de evaluación",
+  "prioridad": "Alta",
+  "estado": "Abierta",
+  "limiteInicio": "2026-12-10T03:40:07.746Z",
+  "limiteCierre": "2026-12-11T01:40:07.746Z",
+  "enGarantia": false,
+  "responsableId": null,
+  "coberturaProveedor": {
+    "garantia": false,
+    "contrato": false
+  },
+  "gestionesProveedor": [],
+  "informeProveedor": null,
+  "historial": [
+    {
+      "fecha": "2026-12-10T01:40:07.746Z",
+      "usuarioId": "endoscopia",
+      "estadoAnterior": null,
+      "estadoNuevo": "Abierta",
+      "motivoEspera": null,
+      "comentario": "no suena la alarma pero se ve"
+    }
+  ],
+  "informe": null,
+  "liberaciones": [],
+  "recepciones": [],
+  "fechaCierre": null,
+  "adjuntosRepositorio": []
+}
