@@ -8,7 +8,7 @@
   "comentario": "no suena la alarma pero se ve",
   "condicionUso": "Pendiente de evaluación",
   "prioridad": "Alta",
-  "estado": "Asignada",
+  "estado": "En proceso",
   "limiteInicio": "2026-12-10T03:40:07.746Z",
   "limiteCierre": "2026-12-11T01:40:07.746Z",
   "enGarantia": false,
@@ -38,6 +38,15 @@
       "accion": "asignar",
       "responsableAnteriorId": null,
       "responsableId": "tecnico2"
+    },
+    {
+      "fecha": "2026-12-10T01:47:12.109Z",
+      "usuarioId": "tecnico2",
+      "estadoAnterior": "Asignada",
+      "estadoNuevo": "En proceso",
+      "motivoEspera": null,
+      "comentario": "",
+      "accion": "iniciar"
     }
   ],
   "informe": null,
