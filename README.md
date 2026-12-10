@@ -1,4 +1,4 @@
-# CMMS de Órdenes de Trabajo Correctivas - Prototipo académico.
+# CMMS de Órdenes de Trabajo Correctivas - Prototipo académico. - Javiera Corrales
 
 Sistema computarizado de gestión de mantenimiento (CMMS) para **órdenes de trabajo (OT) correctivas** de equipos médicos.
 Proyecto académico del ramo **Ingeniería Clínica Aplicada**, aplicado al **Centro de Endoscopía del Hospital San Gabriel** (hospital simulado).
