@@ -8,7 +8,7 @@
   "comentario": "",
   "condicionUso": "Pendiente de evaluación",
   "prioridad": "Alta",
-  "estado": "Con proveedor",
+  "estado": "Por aprobar",
   "limiteInicio": "2026-12-09T05:19:37.438Z",
   "limiteCierre": "2026-12-10T03:19:37.438Z",
   "enGarantia": true,
@@ -30,13 +30,30 @@
       "motivoEspera": null,
       "comentario": "",
       "accion": "proveedorACargo"
+    },
+    {
+      "fecha": "2026-12-10T05:27:51.162Z",
+      "usuarioId": "jefe",
+      "estadoAnterior": "Con proveedor",
+      "estadoNuevo": "Por aprobar",
+      "motivoEspera": null,
+      "comentario": "",
+      "accion": "informeProveedor",
+      "rutaProveedor": true
     }
   ],
   "informe": null,
   "liberaciones": [],
   "recepciones": [],
   "fechaCierre": null,
-  "adjuntosRepositorio": [],
+  "adjuntosRepositorio": [
+    {
+      "id": "3d36fbf5-ca6c-442a-8a95-06b0c2a58c7f",
+      "nombreArchivo": "Informe proveedor simulado - colonoscopio flexible.pdf",
+      "tipo": "application/pdf",
+      "ruta": "adjuntos/3d36fbf5-ca6c-442a-8a95-06b0c2a58c7f.pdf"
+    }
+  ],
   "coberturaProveedor": {
     "garantia": true,
     "contrato": true
@@ -49,8 +66,19 @@
       "proveedor": "Philips Healthcare",
       "contacto": "soporte.philips-healthcare@example.com",
       "comentario": ""
+    },
+    {
+      "tipo": "Informe registrado",
+      "fecha": "2026-12-10T05:27:51.162Z",
+      "usuarioId": "jefe",
+      "adjuntoId": "3d36fbf5-ca6c-442a-8a95-06b0c2a58c7f",
+      "nombreArchivo": "Informe proveedor simulado - colonoscopio flexible.pdf"
     }
   ],
-  "informeProveedor": null,
+  "informeProveedor": {
+    "fechaEntrega": "2026-12-10T05:27:48.000Z",
+    "adjuntoId": "3d36fbf5-ca6c-442a-8a95-06b0c2a58c7f",
+    "nombreArchivo": "Informe proveedor simulado - colonoscopio flexible.pdf"
+  },
   "indicacionesUso": ""
 }
