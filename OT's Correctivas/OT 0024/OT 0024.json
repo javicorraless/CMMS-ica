@@ -8,7 +8,7 @@
   "comentario": "no suena la alarma pero se ve",
   "condicionUso": "Pendiente de evaluación",
   "prioridad": "Alta",
-  "estado": "En proceso",
+  "estado": "Por aprobar",
   "limiteInicio": "2026-12-10T03:40:07.746Z",
   "limiteCierre": "2026-12-11T01:40:07.746Z",
   "enGarantia": false,
@@ -47,11 +47,167 @@
       "motivoEspera": null,
       "comentario": "",
       "accion": "iniciar"
+    },
+    {
+      "fecha": "2026-12-10T01:57:06.266Z",
+      "usuarioId": "tecnico2",
+      "estadoAnterior": "En proceso",
+      "estadoNuevo": "Por aprobar",
+      "motivoEspera": null,
+      "comentario": "",
+      "accion": "enviarInforme"
     }
   ],
-  "informe": null,
+  "informe": {
+    "causa": "Falla electrónica",
+    "diagnostico": "cables internos sueltos",
+    "fechaInicio": "2026-12-10T01:47:13.000Z",
+    "fechaTermino": "2026-12-10T01:56:32.000Z",
+    "horasHombre": 0.5,
+    "veredicto": "Operativo",
+    "observaciones": "",
+    "detalleCausa": null,
+    "trabajos": [
+      {
+        "descripcion": "analisis con SE",
+        "ejecutadoPor": "tecnico2"
+      },
+      {
+        "descripcion": "se abrió el equipo y se soldaron los cables internos que estaban sueltos",
+        "ejecutadoPor": "tecnico2"
+      }
+    ],
+    "seguridadElectrica": {
+      "aplica": true,
+      "motivo": "",
+      "norma": "IEC 60601-1",
+      "clase": "Clase I",
+      "parteAplicada": "Tipo CF",
+      "cableDesmontable": false,
+      "inspeccion": {
+        "carcasa": "Cumple",
+        "cable": "Cumple",
+        "etiquetas": "No aplica",
+        "fusibles": "Cumple"
+      },
+      "mediciones": [
+        {
+          "parametro": "Impedancia del conductor de protección",
+          "condicion": "Desde el enchufe del cable fijo",
+          "unidad": "Ω",
+          "limite": 0.2,
+          "medido": 0.1,
+          "cumple": true
+        },
+        {
+          "parametro": "Corriente de fuga a tierra",
+          "condicion": "Condición normal",
+          "unidad": "mA",
+          "limite": 5,
+          "medido": 2,
+          "cumple": true
+        },
+        {
+          "parametro": "Corriente de fuga a tierra",
+          "condicion": "Primer defecto",
+          "unidad": "mA",
+          "limite": 10,
+          "medido": 1,
+          "cumple": true
+        },
+        {
+          "parametro": "Corriente de contacto",
+          "condicion": "Condición normal",
+          "unidad": "mA",
+          "limite": 0.1,
+          "medido": 0.02,
+          "cumple": true
+        },
+        {
+          "parametro": "Corriente de contacto",
+          "condicion": "Primer defecto",
+          "unidad": "mA",
+          "limite": 0.5,
+          "medido": 0.3,
+          "cumple": true
+        },
+        {
+          "parametro": "Corriente de fuga del paciente",
+          "condicion": "Condición normal",
+          "unidad": "mA",
+          "limite": 0.01,
+          "medido": 0,
+          "cumple": true
+        },
+        {
+          "parametro": "Corriente de fuga del paciente",
+          "condicion": "Primer defecto",
+          "unidad": "mA",
+          "limite": 0.05,
+          "medido": 0.009,
+          "cumple": true
+        }
+      ],
+      "instrumentoId": "ebf66d9c-2333-45b1-b014-4abb17e72fb9",
+      "resultado": "Aprobada",
+      "observaciones": "Sin observaciones"
+    },
+    "pruebasCatalogo": [
+      {
+        "familia": "Monitor multiparámetro",
+        "prueba": "Alarmas fisiológicas y técnicas",
+        "material": "Simulador de paciente calibrado para los parámetros simulados",
+        "valores": "Activación visual/sonora inmediata al superar límites alto/bajo o al desconectar cables/sensores",
+        "referencia": "IEC 60601-1-8 (Requisitos generales para sistemas de alarma)",
+        "resultadoMedido": "Activación visual/sonora inmediata al superar límites alto/bajo o al desconectar cables/sensores",
+        "cumplimiento": "Equipo Cumple"
+      }
+    ],
+    "equipoVerificacion": [
+      {
+        "nombre": "Paciente",
+        "marca": "Benemed",
+        "modelo": "BM400",
+        "serie": "8y7432784378",
+        "numeroCertificado": "3127983279832497",
+        "fechaCalibracion": "2026-01-09",
+        "vencimientoCalibracion": "2027-02-09",
+        "id": "1d6a09e4-9c16-43c7-83f4-320ad50ab92d",
+        "adjuntoId": "e48b983b-e1e1-4172-94cb-48318535fc14",
+        "indicePrueba": 0,
+        "nombreArchivo": "imagen_2026-12-09_225323318.png"
+      },
+      {
+        "nombre": "Analizador de seguridad eléctrica 1",
+        "marca": "Fluke Biomedical",
+        "modelo": "ESA615",
+        "serie": "8830-2003",
+        "numeroCertificado": "66E535377",
+        "fechaCalibracion": "2026-01-09",
+        "vencimientoCalibracion": "2027-01-09",
+        "id": "ebf66d9c-2333-45b1-b014-4abb17e72fb9",
+        "adjuntoId": "2b55a5c6-d9c2-45c0-bbeb-9fb084e20a25",
+        "nombreArchivo": "Certificado Analizador de SE.png"
+      }
+    ],
+    "repuestos": [],
+    "costos": null
+  },
   "liberaciones": [],
   "recepciones": [],
   "fechaCierre": null,
-  "adjuntosRepositorio": []
+  "adjuntosRepositorio": [
+    {
+      "id": "e48b983b-e1e1-4172-94cb-48318535fc14",
+      "nombreArchivo": "imagen_2026-12-09_225323318.png",
+      "tipo": "image/png",
+      "ruta": "adjuntos/e48b983b-e1e1-4172-94cb-48318535fc14.png"
+    },
+    {
+      "id": "2b55a5c6-d9c2-45c0-bbeb-9fb084e20a25",
+      "nombreArchivo": "Certificado Analizador de SE.png",
+      "tipo": "image/png",
+      "ruta": "adjuntos/2b55a5c6-d9c2-45c0-bbeb-9fb084e20a25.png"
+    }
+  ]
 }
